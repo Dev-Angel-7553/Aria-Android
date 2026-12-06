@@ -55,6 +55,16 @@ object AudioCache {
         cache.keys.filter { it.removePrefix("yamusic:").substringBefore(':') in ids }.forEach { cache.removeResource(it) }
     }
 
+    fun wipe(context: Context) {
+        val app = context.applicationContext
+        val offline = offlineCache(app)
+        offline.keys.toList().forEach { offline.removeResource(it) }
+        app.getSharedPreferences("offline_tracks", Context.MODE_PRIVATE).edit().clear().commit()
+        val streaming = cache(app)
+        if (streaming != null) streaming.keys.toList().forEach { streaming.removeResource(it) }
+        else File(app.filesDir, "audio_cache").deleteRecursively()
+    }
+
     private fun complete(cache: SimpleCache, key: String): Boolean {
         val size = ContentMetadata.getContentLength(cache.getContentMetadata(key))
         return size > 0 && cache.isCached(key, 0, size)

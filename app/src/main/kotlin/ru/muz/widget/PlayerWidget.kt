@@ -69,6 +69,16 @@ object WidgetUpdater {
         render(app)
     }
 
+    fun clear(context: Context) {
+        val app = context.applicationContext
+        coverJob?.cancel()
+        coverUrl = null
+        cover = null
+        state = null
+        app.getSharedPreferences("widget", Context.MODE_PRIVATE).edit().clear().commit()
+        render(app)
+    }
+
     fun refresh(context: Context) {
         val app = context.applicationContext
         if (state == null) {

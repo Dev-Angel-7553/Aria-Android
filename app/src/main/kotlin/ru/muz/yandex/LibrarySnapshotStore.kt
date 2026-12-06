@@ -78,6 +78,11 @@ internal class LibrarySnapshotStore(private val context: Context) {
 
     private val playlistDir = File(context.filesDir, "playlist_tracks")
 
+    fun clear() {
+        file.delete()
+        check(!playlistDir.exists() || playlistDir.deleteRecursively()) { "playlist cache was not removed" }
+    }
+
     suspend fun writePlaylist(id: String, tracks: List<YandexClient.Track>) = withContext(Dispatchers.IO) {
         if (tracks.isEmpty()) return@withContext
         runCatching {

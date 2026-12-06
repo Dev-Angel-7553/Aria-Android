@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 class PlaybackController(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -61,6 +63,7 @@ class PlaybackController(context: Context) {
     private var playbackError = ""
     private var discontinuity = 0L
     private var released = false
+    private val connection: ListenableFuture<MediaController>
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -93,6 +96,7 @@ class PlaybackController(context: Context) {
     init {
         val token = SessionToken(context, ComponentName(context, MuzPlayerService::class.java))
         val future = MediaController.Builder(context, token).setListener(sessionListener).buildAsync()
+        connection = future
         future.addListener({
             runCatching { future.get() }.onSuccess { connected ->
                 if (released) {
@@ -255,6 +259,28 @@ class PlaybackController(context: Context) {
             RepeatMode.ALL -> Player.REPEAT_MODE_ALL
             RepeatMode.ONE -> Player.REPEAT_MODE_ONE
         }
+    }
+
+    /** Stops playback and drops everything the service remembers about the account. Main thread only. */
+    suspend fun resetSession(): Boolean {
+        pendingQueue = null
+        currentSource = PlaySource.other()
+        val done = withTimeoutOrNull(5_000) {
+            runCatching {
+                val connected = connection.await()
+                connected.sendCustomCommand(SessionCommand(MediaExtras.CMD_RESET_SESSION, Bundle.EMPTY), Bundle.EMPTY)
+                    .await().resultCode == SessionResult.RESULT_SUCCESS
+            }.getOrDefault(false)
+        } ?: false
+        _queue.value = emptyList()
+        _state.value = PlayerState()
+        _sleepEndsAt.value = 0L
+        return done
+    }
+
+    // Does not cancel the underlying future on timeout: the connection one is shared with release().
+    private suspend fun <T> ListenableFuture<T>.await(): T = suspendCancellableCoroutine { continuation ->
+        addListener({ continuation.resumeWith(runCatching { get() }) }, MoreExecutors.directExecutor())
     }
 
     fun release() {

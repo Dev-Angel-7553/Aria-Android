@@ -16,6 +16,14 @@ internal class LibraryTree(context: Context) {
     private val app = context.applicationContext
     private val snapshots = LibrarySnapshotStore(app)
     private var client: YandexClient? = null
+    private var clientToken: String? = null
+
+    fun reset() {
+        client = null
+        clientToken = null
+    }
+
+    private fun signedIn(): Boolean = TokenStore(app).token != null
 
     companion object {
         const val ROOT = "root"
@@ -30,6 +38,7 @@ internal class LibraryTree(context: Context) {
     fun root(): MediaItem = folder(ROOT, "Aria", null)
 
     suspend fun children(parentId: String): List<MediaItem> {
+        if (!signedIn()) return emptyList()
         val library = snapshots.readLatest()
         return when {
             parentId == ROOT -> listOf(
@@ -79,6 +88,7 @@ internal class LibraryTree(context: Context) {
     }
 
     private suspend fun tracksOf(parentId: String, library: LibrarySnapshot?): List<Pair<YandexClient.Track, Boolean>> {
+        if (!signedIn()) return emptyList()
         val likedIds = library?.liked.orEmpty().mapTo(HashSet()) { it.id }
         val tracks = when {
             parentId == LIKED -> library?.liked.orEmpty()
@@ -95,9 +105,15 @@ internal class LibraryTree(context: Context) {
     }
 
     private fun api(): YandexClient? {
-        client?.let { return it }
-        val token = TokenStore(app).token ?: return null
-        return YandexClient(token).also { client = it }
+        val token = TokenStore(app).token ?: run {
+            reset()
+            return null
+        }
+        client?.takeIf { clientToken == token }?.let { return it }
+        return YandexClient(token).also {
+            client = it
+            clientToken = token
+        }
     }
 
     private fun folder(id: String, title: String, subtitle: String?, cover: String? = null): MediaItem =
