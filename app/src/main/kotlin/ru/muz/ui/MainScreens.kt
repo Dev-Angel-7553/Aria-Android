@@ -96,6 +96,8 @@ internal fun MainShell(
     chart: List<YandexClient.Track>,
     searchResults: YandexClient.SearchResults,
     busy: Boolean,
+    librarySyncing: Boolean,
+    libraryLoadedCount: Int,
     message: String,
     collectionMessage: String,
     compact: Boolean,
@@ -212,7 +214,7 @@ internal fun MainShell(
         ) { current ->
         when (current) {
             MainTab.HOME -> HomeScreen(
-                account, liked, wave, chart, busy, message, padding,
+                account, liked, wave, chart, busy, librarySyncing, libraryLoadedCount, message, padding,
                 stats, onSettings, onRefresh, onPlaylist, onPlayLiked, onPlayWave, onPlayChart,
                 onTrackMore,
                 onPlaylistMore,
@@ -220,7 +222,7 @@ internal fun MainShell(
                 homeSections, playlists, waveSubtitle, onWaveSettings,
             )
             MainTab.LIBRARY -> LibraryScreen(
-                liked, likedAlbums, playlists, busy, collectionMessage, compact, listScalePercent, listPageSize, padding,
+                liked, likedAlbums, playlists, busy, librarySyncing, libraryLoadedCount, collectionMessage, compact, listScalePercent, listPageSize, padding,
                 onSettings, onRefresh, onPlaylist, onOpenLiked, onPlayLibrary,
                 onTrackMore,
                 onPlaylistMore,
@@ -261,6 +263,9 @@ internal fun MainShell(
     }
 }
 
+private fun librarySyncLabel(loaded: Int): String =
+    if (loaded > 0) "Загружаем коллекцию · $loaded" else "Загружаем коллекцию"
+
 @Composable
 private fun HomeScreen(
     account: YandexClient.Account?,
@@ -268,6 +273,8 @@ private fun HomeScreen(
     wave: List<YandexClient.Track>,
     chart: List<YandexClient.Track>,
     busy: Boolean,
+    librarySyncing: Boolean,
+    libraryLoadedCount: Int,
     message: String,
     padding: PaddingValues,
     stats: ListeningStatsSnapshot,
@@ -298,7 +305,7 @@ private fun HomeScreen(
         item {
             ScreenHeader("Для вас", account?.displayName) {
                 Row {
-                    IconButton(onClick = onRefresh, enabled = !busy) {
+                    IconButton(onClick = onRefresh, enabled = !busy && !librarySyncing) {
                         Icon(Icons.Rounded.Refresh, "Обновить")
                     }
                     IconButton(onClick = onSettings) {
@@ -315,6 +322,8 @@ private fun HomeScreen(
                     LoadingCards()
                 }
             }
+        } else if (librarySyncing) {
+            item { LoadingRibbon(librarySyncLabel(libraryLoadedCount)) }
         }
         if (message.isNotBlank()) {
             item {
@@ -365,6 +374,8 @@ private fun LibraryScreen(
     likedAlbums: List<YandexClient.Album>,
     playlists: List<YandexClient.Playlist>,
     busy: Boolean,
+    librarySyncing: Boolean,
+    libraryLoadedCount: Int,
     message: String,
     compact: Boolean,
     listScalePercent: Int,
@@ -427,7 +438,7 @@ private fun LibraryScreen(
                             )
                         }
                     }
-                    IconButton(onClick = onRefresh, enabled = !busy) {
+                    IconButton(onClick = onRefresh, enabled = !busy && !librarySyncing) {
                         Icon(Icons.Rounded.Refresh, "Обновить коллекцию")
                     }
                     IconButton(onClick = onSettings) {
@@ -436,17 +447,17 @@ private fun LibraryScreen(
                 }
             }
         }
-        if (busy) {
+        if (busy || librarySyncing) {
             item {
                 if (liked.isEmpty() && playlists.isEmpty()) LoadingCards()
-                else LoadingRibbon("Обновляем коллекцию")
+                else LoadingRibbon(if (busy) "Обновляем коллекцию" else librarySyncLabel(libraryLoadedCount))
             }
         }
         if (message.isNotBlank()) {
             item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Text(message, color = SoftText)
-                    TextButton(onClick = onRefresh, enabled = !busy) { Text("Попробовать снова") }
+                    TextButton(onClick = onRefresh, enabled = !busy && !librarySyncing) { Text("Попробовать снова") }
                 }
             }
         }
@@ -506,7 +517,7 @@ private fun LibraryScreen(
             }
         }
         item { SectionTitle("Плейлисты") }
-        if (playlists.isEmpty()) {
+        if (playlists.isEmpty() && !librarySyncing) {
             item { EmptyHint("Созданные в Яндекс Музыке плейлисты появятся здесь") }
         }
         items(playlists.take(visiblePlaylistCount), key = { it.id }) { PlaylistListRow(it, onPlaylist, onPlaylistMore) }
@@ -519,7 +530,7 @@ private fun LibraryScreen(
             }
         }
         item { SectionTitle("Треки · ${shown.size}") }
-        if (!busy && shown.isEmpty()) {
+        if (!busy && !librarySyncing && shown.isEmpty()) {
             item { EmptyHint("Любимые треки появятся здесь после обновления") }
         }
         itemsIndexed(visible, key = { index, track -> "$index:${track.id}" }) { index, track ->

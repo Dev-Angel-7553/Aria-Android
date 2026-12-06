@@ -56,7 +56,7 @@ internal fun pageExit(forward: Boolean): ExitTransition {
 }
 
 private fun screenDepth(key: String): Int = when {
-    key == "login" || key == "main" -> 0
+    key == "login" || key == "restoring" || key == "main" -> 0
     key.startsWith("playlist:") -> 1
     key == "settings" -> 2
     else -> 1

@@ -6,6 +6,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -15,7 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import ru.muz.auth.AccountWipe
 import ru.muz.player.PlaybackController
+import ru.muz.ui.AppBackground
+import ru.muz.ui.SessionScreen
 import ru.muz.settings.AppPreferences
 import ru.muz.ui.MuzTheme
 import ru.muz.ui.MusicApp
@@ -56,12 +62,29 @@ class MainActivity : ComponentActivity() {
             }
             val latest by rememberUpdatedState(settings)
             DisposableEffect(Unit) { onDispose { preferences.save(latest) } }
+            var signingOut by remember { mutableStateOf(AccountWipe.isPending(this)) }
+            var farewell by remember { mutableStateOf("") }
             MuzTheme(settings) {
-                MusicApp(
-                    playback = playback,
-                    settings = settings,
-                    onSettingsChange = { value -> settings = value },
-                )
+                if (signingOut) {
+                    // MusicApp leaves the composition: its state and coroutines die before the data is removed.
+                    Surface(Modifier.fillMaxSize(), color = AppBackground) {
+                        SessionScreen(title = "Выходим из аккаунта…")
+                    }
+                    LaunchedEffect(Unit) {
+                        val clean = AccountWipe.run(applicationContext, playback)
+                        farewell = if (clean) "Вы вышли. Данные аккаунта удалены с этого телефона"
+                        else "Вы вышли, но часть данных удалить не удалось. Их можно очистить в настройках Android"
+                        signingOut = false
+                    }
+                } else {
+                    MusicApp(
+                        playback = playback,
+                        settings = settings,
+                        onSettingsChange = { value -> settings = value },
+                        initialMessage = farewell,
+                        onLogout = { signingOut = true },
+                    )
+                }
             }
         }
     }
