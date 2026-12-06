@@ -30,6 +30,8 @@ internal class LibrarySyncWorker(
             val chart = async { client.chart().getOrDefault(emptyList()) }
             Secondary(albums.await(), playlists.await(), wave.await(), chart.await())
         }
+        // The user may have signed out or switched accounts while we were downloading.
+        if (TokenStore(applicationContext).token != token) return Result.success()
         LibrarySnapshotStore(applicationContext).write(
             account = account,
             liked = liked,

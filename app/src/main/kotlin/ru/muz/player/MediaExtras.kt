@@ -26,6 +26,7 @@ internal object MediaExtras {
     const val CMD_SLEEP = "aria.sleep"
     const val CMD_SLEEP_STATE = "aria.sleepState"
     const val CMD_SKIP_SILENCE = "aria.skipSilence"
+    const val CMD_RESET_SESSION = "aria.resetSession"
     const val ARG_MINUTES = "minutes"
     const val ARG_ENDS_AT = "endsAt"
     const val ARG_ENABLED = "enabled"

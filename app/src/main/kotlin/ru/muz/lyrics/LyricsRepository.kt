@@ -10,6 +10,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +79,11 @@ class LyricsRepository(
         }
     }.onFailure {
         if (it is CancellationException) throw it
+    }
+
+    /** Stops background lookups so that nothing is written after the owner is gone. */
+    fun close() {
+        scope.cancel()
     }
 
     fun prefetch(tracks: List<YandexClient.Track>) {

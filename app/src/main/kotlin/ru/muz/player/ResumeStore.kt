@@ -9,9 +9,8 @@ internal class ResumeStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("playback_resume", Context.MODE_PRIVATE)
     private val file = AtomicFile(File(context.filesDir, "playback_queue.json"))
 
-    @Synchronized
-    fun save(items: List<MediaItem>, index: Int, positionMs: Long) {
-        if (items.isNotEmpty() && index !in items.indices) return
+    fun save(items: List<MediaItem>, index: Int, positionMs: Long): Unit = synchronized(LOCK) {
+        if (items.isNotEmpty() && index !in items.indices) return@synchronized
         val tracks = items.map { item ->
             val metadata = item.mediaMetadata
             val extras = metadata.extras
@@ -36,12 +35,23 @@ internal class ResumeStore(context: Context) {
         prefs.edit().putLong("position", positionMs.coerceAtLeast(0)).putString("position_track", trackId).apply()
     }
 
-    @Synchronized
-    fun read(): ResumeSnapshot? = runCatching {
+    fun clear(): Unit = synchronized(LOCK) {
+        file.delete()
+        check(prefs.edit().clear().commit()) { "resume state was not removed" }
+    }
+
+    fun read(): ResumeSnapshot? = synchronized(LOCK) { readLocked() }
+
+    private fun readLocked(): ResumeSnapshot? = runCatching {
         val raw = if (file.baseFile.exists()) file.readFully().decodeToString() else prefs.getString("queue", null) ?: return null
         val snapshot = ResumeCodec.decode(raw) ?: return null
         val positionTrack = prefs.getString("position_track", null)
         val position = if (positionTrack == null || positionTrack == snapshot.tracks[snapshot.index].id) prefs.getLong("position", snapshot.positionMs) else snapshot.positionMs
         snapshot.copy(positionMs = position.coerceAtLeast(0))
     }.getOrNull()
+
+    private companion object {
+        // The service and the account wipe use different instances over the same file.
+        val LOCK = Any()
+    }
 }

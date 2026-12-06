@@ -27,7 +27,7 @@ class TokenStore(context: Context) {
     }
 
     fun forget() {
-        prefs.edit().remove(KEY_TOKEN).apply()
+        check(prefs.edit().remove(KEY_TOKEN).commit()) { "token was not removed" }
     }
 
     private companion object {
