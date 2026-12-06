@@ -19,7 +19,8 @@ Usage: scripts/phone.sh [--release] [-s SERIAL] COMMAND
   run                 build, install and start (default)
   build               build the APK only
   install             install the already built APK
-  test                unit tests
+  test [args]         unit tests
+  ci [ARGS]           unit tests + build APK (for CI)
   logs                logcat of the running app
   why                 why did the app or its playback die (use --release for the official app)
   devices             list phones seen by adb
@@ -104,7 +105,7 @@ gradle() {
   cd "$ROOT"
   if [[ -f local.properties ]] && grep -q '^sdk\.dir=' local.properties; then
     local dir
-    dir="$(sed -n 's/^sdk\.dir=//p' local.properties)"
+    dir="$(sed -n 's/^sdk\.dir=//p' local.properties | head -n1 | tr -d '\r')"
     [[ -d $dir ]] || die "local.properties points to a missing SDK ($dir). Remove the sdk.dir line."
   fi
   bash ./gradlew "$@"
@@ -114,7 +115,7 @@ build() {
   if [[ $VARIANT == release && ! -f ${ARIA_KEYSTORE:-} ]]; then
     info "ARIA_KEYSTORE is not set: the release APK will be signed with the debug key"
   fi
-  gradle ":app:assemble${VARIANT^}"
+  gradle ":app:assemble${VARIANT^}" "$@"
   [[ -f $(apk_path) ]] || die "APK not found: $(apk_path)"
   info "APK: $(apk_path)"
 }
@@ -188,9 +189,10 @@ command_name="${1:-run}"
 
 case $command_name in
   run) pick_device; build; install_apk; start_app; info "started $(package_name)" ;;
-  build) build ;;
+  build) build "$@" ;;
   install) install_apk ;;
-  test) gradle testDebugUnitTest ;;
+  test) gradle testDebugUnitTest "$@" ;;
+  ci) gradle testDebugUnitTest ":app:assemble${VARIANT^}" "$@" ;;
   logs) logs ;;
   why) why ;;
   devices) ensure_adb; "$ADB" devices -l ;;
