@@ -85,6 +85,46 @@ class YandexClientFallbackTest {
     }
 
     @Test
+    fun `unavailable likes are retried once and not five at a time`() = runBlocking {
+        val trackRequests = Collections.synchronizedList(mutableListOf<List<String>>())
+        val progress = mutableListOf<Int>()
+        val contentType = "application/json".toMediaType()
+        val shorts = (1..250).joinToString(",") { "{\"id\":\"$it\"}" }
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = when {
+                request.url.encodedPath.endsWith("/account/status") ->
+                    """{"result":{"account":{"uid":"1","login":"rita","displayName":"Рита"}}}"""
+                request.url.encodedPath.endsWith("/users/1/likes/tracks") ->
+                    """{"result":{"library":{"tracks":[$shorts]}}}"""
+                request.url.encodedPath.endsWith("/tracks") && request.method == "GET" -> {
+                    val batch = request.url.queryParameter("trackIds").orEmpty().split(',').filter(String::isNotBlank)
+                    trackRequests += batch
+                    // Every tenth like points at a deleted track.
+                    val tracks = batch.filter { it.toInt() % 10 != 0 }.joinToString(",") {
+                        "{\"id\":\"$it\",\"title\":\"Трек $it\",\"artists\":[{\"name\":\"Артист\"}]}"
+                    }
+                    """{"result":[$tracks]}"""
+                }
+                else -> """{"result":[]}"""
+            }
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(body.toResponseBody(contentType))
+                .build()
+        }.build()
+
+        val tracks = YandexClient("test-token", http, pause = {}).likedTracks { progress += it.size }.getOrThrow()
+
+        assertEquals(225, tracks.size)
+        assertEquals(listOf(100, 100, 50, 25), trackRequests.map { it.size })
+        assertEquals(listOf(90, 180, 225), progress)
+    }
+
+    @Test
     fun `liked albums accept rich album wrappers`() = runBlocking {
         val contentType = "application/json".toMediaType()
         val http = OkHttpClient.Builder().addInterceptor { chain ->

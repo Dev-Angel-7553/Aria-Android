@@ -70,7 +70,8 @@ class YandexClient(
 
     suspend fun accountLogin(): Result<String> = accountInfo().map { it.login }
 
-    suspend fun likedTracks(): Result<List<Track>> = runCatching {
+    /** [onPartial] gets the growing list after each batch of a library that needs more than one. */
+    suspend fun likedTracks(onPartial: ((List<Track>) -> Unit)? = null): Result<List<Track>> = runCatching {
         val uid = requireAccount().uid
         val response = apiGet("users/$uid/likes/tracks")
         val shorts = response.likedTrackElements()
@@ -92,13 +93,14 @@ class YandexClient(
         if (embedded.isNotEmpty() && (ids.isEmpty() || embedded.size == shorts.size)) {
             return@runCatching embedded.distinctBy { it.id }
         }
-        val fetched = fetchTracks(ids)
         val dates = shorts.mapNotNull { value ->
             val obj = value.asObject() ?: return@mapNotNull null
             val id = obj.string("id") ?: obj.string("trackId") ?: obj.obj("track")?.string("id") ?: return@mapNotNull null
             id.substringBefore(':') to obj.addedAtMs()
         }.toMap()
-        val result = (embedded + fetched).distinctBy { it.id }.map { it.copy(addedAtMs = dates[it.id.substringBefore(':')] ?: it.addedAtMs) }
+        fun merged(fetched: List<Track>) = (embedded + fetched).distinctBy { it.id }
+            .map { it.copy(addedAtMs = dates[it.id.substringBefore(':')] ?: it.addedAtMs) }
+        val result = merged(fetchTracks(ids, onPartial?.let { report -> { partial -> report(merged(partial)) } }))
         lastLikedRequested = ids.distinct().size
         lastLikedLoaded = result.size
         result
@@ -550,31 +552,49 @@ class YandexClient(
 
     private suspend fun requireAccount(): Account = account ?: accountInfo().getOrThrow()
 
-    private suspend fun fetchTracks(ids: List<String>): List<Track> {
+    private suspend fun fetchTracks(ids: List<String>, onPartial: ((List<Track>) -> Unit)? = null): List<Track> {
+        val tag = "YandexTrackFetch"
+        val startedAt = System.currentTimeMillis()
         val requested = ids.filter(String::isNotBlank).distinct()
         if (requested.isEmpty()) return emptyList()
-        val missing = requested.filterNot(trackCache::containsKey)
+        fun isMissing(id: String) = trackCache[id] == null && trackCache[id.substringBefore(':')] == null
+        fun resolved() = requested.mapNotNull { trackCache[it] ?: trackCache[it.substringBefore(':')] }
+        val missing = requested.filter(::isMissing)
         if (missing.isNotEmpty()) {
-            for ((index, chunk) in missing.chunked(TRACK_BATCH_SIZE).withIndex()) {
+            val batches = missing.chunked(TRACK_BATCH_SIZE)
+            for ((index, chunk) in batches.withIndex()) {
                 if (index > 0) pause(TRACK_REQUEST_INTERVAL_MS)
-                cacheTracks(fetchTrackChunk(chunk))
+                val t0 = System.currentTimeMillis()
+                val fetched = fetchTrackChunk(chunk)
+                cacheTracks(fetched)
+                if (index < batches.lastIndex) onPartial?.invoke(resolved())
             }
-            val unresolved = missing.filter { id ->
-                trackCache[id] == null && trackCache[id.substringBefore(':')] == null
-            }
-            for (chunk in unresolved.chunked(TRACK_RETRY_BATCH_SIZE)) {
-                pause(TRACK_RETRY_INTERVAL_MS)
-                cacheTracks(fetchTrackChunk(chunk))
-            }
-            val stubborn = missing.filter { id ->
-                trackCache[id] == null && trackCache[id.substringBefore(':')] == null
-            }
-            for (chunk in stubborn.chunked(5)) {
-                pause(TRACK_RETRY_INTERVAL_MS)
-                cacheTracks(fetchTrackChunk(chunk))
+            val unresolved = missing.filter(::isMissing)
+            if (unresolved.isNotEmpty()) {
+                onPartial?.invoke(resolved())
+                val retryBatches = unresolved.chunked(TRACK_RETRY_BATCH_SIZE)
+                for ((index, chunk) in retryBatches.withIndex()) {
+                    pause(TRACK_RETRY_INTERVAL_MS)
+                    val t0 = System.currentTimeMillis()
+                    val fetched = fetchTrackChunk(chunk)
+                    cacheTracks(fetched)
+                }
+                val stubborn = unresolved.filter(::isMissing)
+                // Deleted and region-locked likes never resolve, and asking for them five at a time
+                // takes minutes. Only go smaller if the retry showed that asking again helps.
+                if (stubborn.size < unresolved.size) {
+                    val stubbornBatches = stubborn.chunked(TRACK_STUBBORN_BATCH_SIZE)
+                    for ((index, chunk) in stubbornBatches.withIndex()) {
+                        pause(TRACK_RETRY_INTERVAL_MS)
+                        val t0 = System.currentTimeMillis()
+                        val fetched = fetchTrackChunk(chunk)
+                        cacheTracks(fetched)
+                    }
+                }
             }
         }
-        return requested.mapNotNull { trackCache[it] ?: trackCache[it.substringBefore(':')] }
+        val result = resolved()
+        return result
     }
 
     private fun cacheTracks(tracks: Map<String, Track>) {
@@ -592,18 +612,29 @@ class YandexClient(
             runCatching { requestWithRetry(block = block) }.getOrDefault(JsonArray(emptyList()))
 
         val found = linkedMapOf<String, Track>()
+        val rejected = hashSetOf<String>()
         fun collect(values: JsonArray) {
-            values.mapNotNull { item ->
-                val obj = item.asObject() ?: return@mapNotNull null
+            values.forEach { item ->
+                val obj = item.asObject() ?: return@forEach
                 val source = obj.obj("track") ?: obj
-                val track = source.asTrack() ?: return@mapNotNull null
+                val err = obj.string("error") ?: source.string("error")
+                if (err != null) {
+                    listOfNotNull(source.string("realId"), source.string("id"), obj.string("id"))
+                        .map { it.substringBefore(':') }
+                        .forEach { rejected += it }
+                    return@forEach
+                }
+                val track = source.asTrack() ?: return@forEach
                 listOfNotNull(source.string("realId"), source.string("id"), track.id)
                     .map { it.substringBefore(':') }
                     .distinct()
-                    .map { it to track }
-            }.flatten().forEach { (key, track) -> found[key] = track }
+                    .forEach { found[it] = track }
+            }
         }
-        fun unresolved(): List<String> = chunk.filter { it.substringBefore(':') !in found }
+        fun unresolved(): List<String> = chunk.filter {
+            val key = it.substringBefore(':')
+            key !in found && key !in rejected
+        }
 
         val legacyIds = chunk.map { it.substringBefore(':') }
         collect(tryRequest {
@@ -642,6 +673,7 @@ class YandexClient(
         }
         return found
     }
+
 
     private suspend fun <T> requestWithRetry(
         attempts: Int = NETWORK_ATTEMPTS,
@@ -888,6 +920,7 @@ class YandexClient(
         private const val ANDROID_CLIENT = "YandexMusicAndroid/24023621"
         private const val TRACK_BATCH_SIZE = 100
         private const val TRACK_RETRY_BATCH_SIZE = 25
+        private const val TRACK_STUBBORN_BATCH_SIZE = 5
         private const val TRACK_REQUEST_INTERVAL_MS = 450L
         private const val TRACK_RETRY_INTERVAL_MS = 650L
         private const val PLAYLIST_REQUEST_INTERVAL_MS = 160L
@@ -917,6 +950,9 @@ class YandexClient(
 
 private class YandexHttpException(val statusCode: Int, message: String) : IOException(message)
 
+/** Yandex answered that the token itself is no longer valid. This is not a network problem. */
+internal fun Throwable.isTokenRejected(): Boolean = this is YandexHttpException && statusCode == 401
+
 private fun Throwable.isRetryableRequestFailure(): Boolean = when (this) {
     is YandexHttpException -> statusCode == 408 || statusCode == 425 || statusCode == 429 || statusCode >= 500
     is IOException -> true
@@ -924,10 +960,16 @@ private fun Throwable.isRetryableRequestFailure(): Boolean = when (this) {
 }
 
 private fun String.extractYandexError(): String? {
-    val code = Regex("\\\"(?:code|errorCode)\\\"\\s*:\\s*\\\"?([^\\\",} ]+)").find(this)
-        ?.groupValues?.getOrNull(1)
-    val message = Regex("\\\"(?:message|error)\\\"\\s*:\\s*\\\"([^\\\"]+)").find(this)
-        ?.groupValues?.getOrNull(1)
+    val root = runCatching { Json.parseToJsonElement(this) as? JsonObject }.getOrNull() ?: return null
+    val errorValue = root["error"]
+    val rootError = when (errorValue) {
+        is JsonObject -> errorValue.string("message") ?: errorValue.string("name")
+        is JsonPrimitive -> errorValue.content.takeUnless { it == "null" }
+        else -> null
+    }
+    val hasResult = root["result"]?.let { it !is kotlinx.serialization.json.JsonNull } == true
+    val code = if (!hasResult) root.string("code") ?: root.string("errorCode") else null
+    val message = rootError ?: if (!hasResult) root.string("message") else null
     return when {
         code.equals("0x41c", ignoreCase = true) || code == "1052" -> "Не удалось получить аудиопоток"
         message?.contains("cover", ignoreCase = true) == true &&
