@@ -93,6 +93,7 @@ fun MusicApp(
     val listeningStats = remember { ListeningStats.shared(context) }
     val accountCache = remember { ru.muz.yandex.AccountCache(context) }
     val online by ru.muz.net.NetworkMonitor.online(context).collectAsState()
+    val networkStatus by ru.muz.net.NetworkMonitor.status(context).collectAsState() 
     var offlineStart by remember { mutableStateOf(false) }
     var plusNotice by remember { mutableStateOf(false) }
     var plusNoticeShown by remember { mutableStateOf(false) }
@@ -501,6 +502,7 @@ fun MusicApp(
     }
 
     fun refreshHome() {
+        ru.muz.net.NetworkMonitor.recheck(context)
         val client = api ?: return
         if (librarySyncing) return
         busy = true
@@ -1344,6 +1346,11 @@ fun MusicApp(
             loadHomeData(client, info)
         }
     }
+    LaunchedEffect(api, networkStatus) {
+        if (api != null && networkStatus == ru.muz.net.NetworkMonitor.Status.LIMITED) {
+            toast("Ограниченная сеть: внешний интернет недоступен, работаем через Яндекс")
+        }
+    }
     val restrictedMode = !online || account?.hasPlus == false
     LaunchedEffect(restrictedMode, player.mediaId, cacheRevision) {
         cachedIds = if (restrictedMode) withContext(Dispatchers.IO) { AudioCache.cachedTrackIds(context) } else null
@@ -1384,7 +1391,10 @@ fun MusicApp(
                     key == "restoring" -> SessionScreen(
                         title = "Входим в аккаунт…",
                         error = restoreError,
-                        onRetry = { tokenStore.token?.let(::connect) },
+                        onRetry = {
+                            ru.muz.net.NetworkMonitor.recheck(context)
+                            tokenStore.token?.let(::connect)
+                        },
                         onLogout = onLogout,
                     )
 
