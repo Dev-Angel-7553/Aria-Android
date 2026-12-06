@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Fixed liked-track loading stalling when Yandex returns unavailable tracks inside a batch: valid tracks from the same batch are kept instead of discarded, and unavailable items are no longer retried repeatedly
+- On first sign-in, liked tracks appear batch by batch with a loading counter, while Home recommendations open without waiting for the entire library to finish
+- Kept online playback working on unvalidated networks (such as mobile whitelist mode or restricted VPNs): when Google connectivity checks fail but Yandex Music is reachable, Aria shows a limited-network notice instead of locking into offline mode
+- Signing out now wipes all account data from the phone (token, offline music, caches, queue, lyrics cache, statistics, search history, scrobbling connections and widget state) while keeping appearance/sound settings and files in `Music`; an interrupted wipe finishes on the next launch
+- Signing in with a different account clears the previous account's cached data automatically
+- On startup with a saved session, Aria shows a restoring screen with Retry and Sign out actions when Yandex is unreachable instead of dropping back to the login screen
+- Upgraded Media3 to 1.6.1, kept a network wake lock during screen-off streaming, and fixed the playback service lingering after pause when swiped from recents
+
 ## 0.50
 
 - Aria Wave beta is an optional tab with three mixes from your library: My Mix, Haven't Played Lately, and Downloads
