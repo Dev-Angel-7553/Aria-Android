@@ -1,8 +1,13 @@
 {
- "version": 11,
+ "version": 13,
  "code": "en",
  "name": "English",
  "strings": {
+  "Входим в аккаунт…": "Signing in…",
+  "Выходим из аккаунта…": "Signing out…",
+  "Вы вышли. Данные аккаунта удалены с этого телефона": "Signed out. Account data was removed from this phone",
+  "Вы вышли, но часть данных удалить не удалось. Их можно очистить в настройках Android": "Signed out, but some data could not be removed. You can clear it in Android settings",
+  "С телефона удалятся токен, скачанные для офлайна треки, кэш, очередь, статистика, история поиска и подключения скробблинга. Настройки оформления и файлы в папке Music останутся.": "The token, offline tracks, cache, queue, statistics, search history and scrobbling connections will be removed from the phone. Appearance settings and files in the Music folder stay.",
   "Нет сети · играют сохранённые треки": "No network · saved tracks play",
   "Без Плюса · доступны сохранённые треки": "No Plus · saved tracks are available",
   "Подписка Плюс не активна": "Plus subscription is not active",
@@ -1138,6 +1143,8 @@
   "Запомнить звук": "Save sound",
   "Обновить профиль": "Update profile",
   "Применить профиль": "Apply profile",
-  "Вкладки": "Tabs"
+  "Вкладки": "Tabs",
+  "Загружаем коллекцию": "Loading collection",
+  "Загружаем коллекцию · {0}": "Loading collection · {0}"
  }
 }

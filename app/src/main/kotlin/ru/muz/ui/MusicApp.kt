@@ -58,6 +58,7 @@ import kotlinx.coroutines.joinAll
 import android.content.ClipboardManager
 import android.content.ClipData
 import ru.muz.auth.TokenStore
+import ru.muz.yandex.isTokenRejected
 import ru.muz.lyrics.Lyrics
 import ru.muz.lyrics.LyricsRepository
 import ru.muz.player.PlaybackController
@@ -82,6 +83,8 @@ fun MusicApp(
     playback: PlaybackController,
     settings: AppSettings,
     onSettingsChange: (AppSettings) -> Unit,
+    initialMessage: String = "",
+    onLogout: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -112,6 +115,10 @@ fun MusicApp(
     val sleepEndsAt by playback.sleepEndsAt.collectAsState()
 
     var api by remember { mutableStateOf<YandexClient?>(null) }
+    // A saved token means we are signed in until Yandex says otherwise: show loading, not the login form.
+    var restoring by remember { mutableStateOf(tokenStore.hasToken) }
+    var restoreError by remember { mutableStateOf("") }
+    var connectJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val lyricsRepository = remember(api) { api?.let { LyricsRepository(it, java.io.File(context.cacheDir, "lyrics")) } }
     var lyricsTrackId by remember { mutableStateOf("") }
     var lyricsGeneration by remember { mutableStateOf(0) }
@@ -145,7 +152,9 @@ fun MusicApp(
     var showLyrics by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("") }
+    var librarySyncing by remember { mutableStateOf(false) }
+    var libraryLoadedCount by remember { mutableStateOf(0) }
+    var message by remember { mutableStateOf(initialMessage) }
     var collectionMessage by remember { mutableStateOf("") }
     var transferMessage by remember { mutableStateOf("") }
     var transferDiagnostic by remember { mutableStateOf("") }
@@ -205,6 +214,9 @@ fun MusicApp(
                 window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
         }
+    }
+    DisposableEffect(lyricsRepository) {
+        onDispose { lyricsRepository?.close() }
     }
     DisposableEffect(listeningStats) {
         onDispose { listeningStats.flush() }
@@ -323,12 +335,28 @@ fun MusicApp(
     suspend fun loadHomeData(
         client: YandexClient,
         owner: YandexClient.Account? = account,
-    ) = coroutineScope {
-        var likedError: Throwable? = null
-        var playlistsError: Throwable? = null
-        val jobs = listOf(
-            launch {
-                client.likedTracks().fold(
+    ): Unit = coroutineScope {
+        // The library keeps loading after [busy] is released, so a second sync must not start on top of it.
+        if (librarySyncing) {
+            busy = false
+            return@coroutineScope
+        }
+        librarySyncing = true
+        libraryLoadedCount = 0
+        try {
+            var likedError: Throwable? = null
+            var playlistsError: Throwable? = null
+            // On a first launch there is nothing to show yet, so tracks appear batch by batch.
+            // A cached library stays as it is until the fresh one is complete.
+            val firstLoad = liked.isEmpty()
+            val likedJob = launch {
+                client.likedTracks(onPartial = { partial ->
+                    libraryLoadedCount = partial.size
+                    if (firstLoad) {
+                        liked = partial
+                        likedIds = partial.mapTo(mutableSetOf()) { it.id }
+                    }
+                }).fold(
                     onSuccess = { value ->
                         liked = value
                         likedIds = value.mapTo(mutableSetOf()) { it.id }
@@ -337,76 +365,89 @@ fun MusicApp(
                     },
                     onFailure = { likedError = it },
                 )
-            },
-            launch {
+            }
+            val playlistsJob = launch {
                 client.playlists().fold(
                     onSuccess = { playlists = it },
                     onFailure = { playlistsError = it },
                 )
-            },
-            launch {
+            }
+            val albumsJob = launch {
                 client.likedAlbums().fold(
                     onSuccess = { likedAlbums = it },
                     onFailure = { },
                 )
-            },
-            launch {
+            }
+            val waveJob = launch {
                 client.myWave().fold(
                     onSuccess = { wave = it },
                     onFailure = { },
                 )
-            },
-            launch {
+            }
+            val chartJob = launch {
                 client.chart().fold(
                     onSuccess = { chart = it },
                     onFailure = { },
                 )
-            },
-        )
-        jobs.joinAll()
-        val albumsFromTracks = liked.mapNotNull { track ->
-            if (track.albumId.isBlank() || track.album.isBlank()) null else {
-                YandexClient.Album(
-                    id = track.albumId,
-                    title = track.album,
-                    artist = track.artist,
-                    coverUrl = track.coverUrl,
-                    trackCount = 0,
-                )
             }
+            // Recommendations are two requests; the library can be thousands of tracks. Don't make one wait for the other.
+            joinAll(waveJob, chartJob)
+            busy = false
+            message = ""
+            joinAll(likedJob, playlistsJob, albumsJob)
+            val albumsFromTracks = liked.mapNotNull { track ->
+                if (track.albumId.isBlank() || track.album.isBlank()) null else {
+                    YandexClient.Album(
+                        id = track.albumId,
+                        title = track.album,
+                        artist = track.artist,
+                        coverUrl = track.coverUrl,
+                        trackCount = 0,
+                    )
+                }
+            }
+            likedAlbums = (likedAlbums + albumsFromTracks).distinctBy { it.id }
+            if (likedError == null && owner != null) {
+                librarySnapshotStore.write(owner, liked, likedAlbums, playlists, wave, chart)
+            }
+            collectionMessage = when {
+                likedError != null && liked.isEmpty() && playlistsError != null && playlists.isEmpty() ->
+                    "Не удалось загрузить коллекцию"
+                likedError != null && liked.isEmpty() -> "Не удалось загрузить любимые треки"
+                playlistsError != null && playlists.isEmpty() && liked.isEmpty() -> "Не удалось загрузить плейлисты"
+                else -> ""
+            }
+            message = collectionMessage
+        } finally {
+            librarySyncing = false
         }
-        likedAlbums = (likedAlbums + albumsFromTracks).distinctBy { it.id }
-        if (likedError == null && owner != null) {
-            librarySnapshotStore.write(owner, liked, likedAlbums, playlists, wave, chart)
-        }
-        collectionMessage = when {
-            likedError != null && liked.isEmpty() && playlistsError != null && playlists.isEmpty() ->
-                "Не удалось загрузить коллекцию"
-            likedError != null && liked.isEmpty() -> "Не удалось загрузить любимые треки"
-            playlistsError != null && playlists.isEmpty() && liked.isEmpty() -> "Не удалось загрузить плейлисты"
-            else -> ""
-        }
-        message = collectionMessage
     }
 
     fun connect(rawToken: String) {
         val clean = ru.muz.auth.TokenInput.extract(rawToken)
         if (clean.isBlank()) {
             message = "Вставьте токен или адрес страницы после входа"
+            restoring = false
             return
         }
         if (!ru.muz.auth.TokenInput.looksValid(clean)) {
             message = "Это не похоже на токен. Скопируйте адрес music.yandex.ru/#access_token=… целиком"
+            restoring = false
             return
         }
         busy = true
         message = "Подключаем Яндекс Музыку…"
-        scope.launch {
+        restoreError = ""
+        connectJob?.cancel()
+        connectJob = scope.launch {
             val client = YandexClient(clean)
             val info = client.accountInfo().getOrElse { error ->
+                // accountInfo() wraps everything in a Result, cancellation included.
+                ensureActive()
+                val rejected = error.isTokenRejected()
                 val saved = accountCache.read()
                 val network = !online || error is java.io.IOException || error.cause is java.io.IOException
-                if (network && saved != null && tokenStore.token == clean) {
+                if (!rejected && network && saved != null && tokenStore.token == clean) {
                     client.seedAccount(saved)
                     api = client
                     account = saved
@@ -419,9 +460,22 @@ fun MusicApp(
                     busy = false
                     return@launch
                 }
-                message = error.message ?: "Не удалось войти"
+                val reason = error.message ?: "Не удалось войти"
+                if (restoring && !rejected) {
+                    // Still signed in, Yandex is just unreachable: stay here and offer a retry.
+                    restoreError = reason
+                } else {
+                    restoring = false
+                    message = reason
+                }
                 busy = false
                 return@launch
+            }
+            ensureActive()
+            val previousUid = accountCache.read()?.uid
+            if (previousUid != null && previousUid != info.uid) {
+                // A different account signed in over an expired one: its data must not carry over.
+                ru.muz.auth.AccountWipe.run(context, playback)
             }
             api = client
             account = info
@@ -432,6 +486,7 @@ fun MusicApp(
                 plusNoticeShown = true
             }
             tokenStore.save(clean)
+            restoring = false
             val cached = librarySnapshotStore.read(info.uid)
             cached?.let(::applyLibrarySnapshot)
             cached?.liked?.let(client::seedTracks)
@@ -442,12 +497,12 @@ fun MusicApp(
             }
             message = if (info.serviceAvailable) "Синхронизируем изменения…" else "Аккаунт подключён, но подписка не подтверждена"
             loadHomeData(client, info)
-            busy = false
         }
     }
 
     fun refreshHome() {
         val client = api ?: return
+        if (librarySyncing) return
         busy = true
         message = "Обновляем рекомендации…"
         scope.launch {
@@ -455,7 +510,6 @@ fun MusicApp(
             if (message.isNotBlank() && listOf(liked, playlists, wave, chart).any { it.isNotEmpty() }) {
                 message = ""
             }
-            busy = false
         }
     }
 
@@ -1311,6 +1365,7 @@ fun MusicApp(
             Surface(Modifier.fillMaxSize(), color = background) {
                 PlayerScene(showPlayer && !showSettings && api != null) { playerVisible ->
                     val navKey = when {
+                        api == null && restoring -> "restoring"
                         api == null -> "login"
                         showSettings -> "settings"
                         playerVisible -> "player"
@@ -1326,6 +1381,13 @@ fun MusicApp(
                     }
                     ScreenTransition(navKey) { key ->
                     when {
+                    key == "restoring" -> SessionScreen(
+                        title = "Входим в аккаунт…",
+                        error = restoreError,
+                        onRetry = { tokenStore.token?.let(::connect) },
+                        onLogout = onLogout,
+                    )
+
                     key == "login" -> LoginScreen(busy, message, ::connect, settings.language) { updateSettings(settings.copy(language = it)) }
 
                     key == "settings" -> SettingsScreen(
@@ -1336,19 +1398,7 @@ fun MusicApp(
                         showMiniPlayerProgress = settings.showMiniPlayerProgress,
                         onChange = ::updateSettings,
                         onBack = { showSettings = false },
-                        onLogout = {
-                            tokenStore.forget()
-                            accountCache.clear()
-                            api = null
-                            account = null
-                            liked = emptyList()
-                            likedAlbums = emptyList()
-                            playlists = emptyList()
-                            wave = emptyList()
-                            chart = emptyList()
-                            showSettings = false
-                            message = "Токен удалён с устройства"
-                        },
+                        onLogout = onLogout,
                         onMiniClick = {
                             showSettings = false
                             showPlayer = true
@@ -1357,7 +1407,7 @@ fun MusicApp(
                         onNext = playback::skipNext,
                         onPrevious = playback::skipPrevious,
                         onSyncNow = ::refreshHome,
-                        syncBusy = busy,
+                        syncBusy = busy || librarySyncing,
                         exportBusy = exportBusy,
                         onExportCollection = ::exportCollection,
                         appVersion = appVersion,
@@ -1518,6 +1568,8 @@ fun MusicApp(
                         chart = chart,
                         searchResults = searchResults,
                         busy = busy,
+                        librarySyncing = librarySyncing,
+                        libraryLoadedCount = libraryLoadedCount,
                         message = message,
                         collectionMessage = collectionMessage,
                         compact = settings.compactLists,

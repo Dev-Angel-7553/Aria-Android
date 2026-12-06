@@ -205,7 +205,7 @@ internal fun SettingsScreen(
         AriaDialog(
             onDismissRequest = { confirmLogout = false },
             title = { Text("Выйти из аккаунта?") },
-            text = { Text("Токен будет удалён с устройства. Чтобы вернуться, понадобится вставить его снова.") },
+            text = { Text("С телефона удалятся токен, скачанные для офлайна треки, кэш, очередь, статистика, история поиска и подключения скробблинга. Настройки оформления и файлы в папке Music останутся.") },
             confirmButton = {
                 TextButton(onClick = { confirmLogout = false; onLogout() }) { Text("Выйти") }
             },
