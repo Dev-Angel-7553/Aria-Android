@@ -48,6 +48,7 @@ class MuzPlayerService : MediaLibraryService() {
     private val setLiked = SessionCommand(MediaExtras.CMD_SET_LIKED, Bundle.EMPTY)
     private val sleepCommand = SessionCommand(MediaExtras.CMD_SLEEP, Bundle.EMPTY)
     private val silenceCommand = SessionCommand(MediaExtras.CMD_SKIP_SILENCE, Bundle.EMPTY)
+    private val resetCommand = SessionCommand(MediaExtras.CMD_RESET_SESSION, Bundle.EMPTY)
     private val queueSnapshots = kotlinx.coroutines.channels.Channel<Triple<List<MediaItem>, Int, Long>>(kotlinx.coroutines.channels.Channel.CONFLATED)
     private var retryJob: Job? = null
     private var retryAttempt = 0
@@ -81,6 +82,8 @@ class MuzPlayerService : MediaLibraryService() {
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(AudioCache.dataSourceFactory(this)))
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
+            // Keeps the CPU and Wi-Fi awake while streaming with the screen off.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player = exo
         val preferences = ru.muz.settings.AppPreferences(this)
@@ -211,7 +214,9 @@ class MuzPlayerService : MediaLibraryService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val current = player
-        if (current == null || !current.playWhenReady || current.mediaItemCount == 0) stopSelf()
+        // playWhenReady stays true while buffering, retrying or briefly losing audio focus: keep running then.
+        // Media3 1.6+ holds the foreground state after a pause, so stopSelf() alone would not stop the service.
+        if (current == null || !current.playWhenReady || current.mediaItemCount == 0) pauseAllPlayersAndStopSelf()
     }
 
     override fun onDestroy() {
@@ -352,6 +357,23 @@ class MuzPlayerService : MediaLibraryService() {
         }
     }
 
+    private fun resetSession() {
+        retryJob?.cancel()
+        retryAttempt = 0
+        setSleep(0)
+        // Released before the queue is cleared, so the old account gets no final report or statistics.
+        tracker?.release()
+        tracker = null
+        likedOverrides.clear()
+        tree.reset()
+        player?.let { exo ->
+            exo.stop()
+            exo.clearMediaItems()
+            tracker = ListenTracker(this, exo).also { it.start() }
+        }
+        updateLikeButton()
+    }
+
     private fun <T> future(block: suspend () -> T): ListenableFuture<T> {
         val result = SettableFuture.create<T>()
         scope.launch {
@@ -395,6 +417,7 @@ class MuzPlayerService : MediaLibraryService() {
                 .add(setLiked)
                 .add(sleepCommand)
                 .add(silenceCommand)
+                .apply { if (controller.packageName == packageName) add(resetCommand) }
                 .build()
             return MediaSession.ConnectionResult.accept(commands, MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
         }
@@ -407,6 +430,13 @@ class MuzPlayerService : MediaLibraryService() {
         ): ListenableFuture<SessionResult> {
             when (customCommand.customAction) {
                 MediaExtras.CMD_TOGGLE_LIKE -> toggleCurrentLike()
+                MediaExtras.CMD_RESET_SESSION -> {
+                    // The service is exported: other apps must not be able to wipe the player.
+                    if (controller.packageName != packageName) {
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+                    }
+                    resetSession()
+                }
                 MediaExtras.CMD_SLEEP -> setSleep(args.getInt(MediaExtras.ARG_MINUTES, 0))
                 MediaExtras.CMD_SKIP_SILENCE -> player?.skipSilenceEnabled = args.getBoolean(MediaExtras.ARG_ENABLED, false)
                 MediaExtras.CMD_SET_LIKED -> {
