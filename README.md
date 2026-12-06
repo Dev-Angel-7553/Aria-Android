@@ -32,6 +32,7 @@ An unofficial Yandex Music client for Android. It started as a way to get a prop
 - tab bar that can be dragged across: the bubble follows the finger, the highlight flows between tabs
 - Russian and English, new languages are downloaded from GitHub without an app update
 - works without network: the saved library opens, saved tracks play, the rest are dimmed
+- works on unvalidated networks (such as mobile whitelist mode): if Google connectivity checks fail while Yandex Music is reachable, online playback stays enabled with a warning
 - without an active Plus subscription the tracks already saved on the phone still play
 - almost everything is configurable: theme, any accent color, font, text size, home blocks, tabs, player buttons, play button shape, double tap action, playback speed with or without pitch change; settings can be saved to a file
 
@@ -71,7 +72,21 @@ You need JDK 17 and the Android SDK with platform 35.
 
 The APK appears in `app/build/outputs/apk/debug/`. Tests: `./gradlew testDebugUnitTest`.
 
-Every push to `main` is built in GitHub Actions and published as release `v<versionName>`. A new version in `app/build.gradle.kts` makes a new release, the same version updates the APK in the existing one.
+Every push to `main` is built in GitHub Actions and published as release `v<versionName>`, and pull requests / pushes run unit tests. A new version in `app/build.gradle.kts` makes a new release, the same version updates the APK in the existing one.
+
+### Devcontainer and installing on a phone (Linux)
+
+Open the repository in VS Code and select "Reopen in Container". The default configuration uses the host adb server (`adb` is required on the host), while the `usb` configuration runs the adb server inside the container.
+
+```bash
+scripts/phone.sh doctor                  # check the environment
+scripts/phone.sh                         # build, install and launch "Aria Dev"
+scripts/phone.sh test                    # run unit tests
+scripts/phone.sh ci                      # unit tests + APK build (used in CI)
+scripts/phone.sh pair 192.168.1.5:37123  # Wi-Fi pairing
+scripts/phone.sh connect 192.168.1.5:41234
+scripts/phone.sh logs                    # logcat of the running app
+scripts/phone.sh why                     # inspect process exits and playback kills
 
 ### Signing
 
