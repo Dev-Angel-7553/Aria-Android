@@ -1,0 +1,21 @@
+{
+  // For a host without adb: the adb server runs inside the container and opens USB itself.
+  "name": "Aria Android (USB inside container)",
+  "build": { "dockerfile": "../Dockerfile" },
+  "remoteUser": "vscode",
+  "runArgs": [
+    "--network=host",
+    // USB devices only (major 189). Not --privileged.
+    "--device-cgroup-rule=c 189:* rmw"
+  ],
+  "containerEnv": { "ADB_MODE": "usb" },
+  "mounts": [
+    // A bind mount, not --device: the phone gets a new node every time it is replugged.
+    "source=/dev/bus/usb,target=/dev/bus/usb,type=bind",
+    "source=aria-gradle,target=/home/vscode/.gradle,type=volume",
+    "source=aria-android,target=/home/vscode/.android,type=volume"
+  ],
+  "customizations": {
+    "vscode": { "extensions": ["fwcd.kotlin", "vscjava.vscode-gradle"] }
+  }
+}

@@ -80,6 +80,19 @@ APK появится в `app/build/outputs/apk/debug/`. Тесты: `./gradlew t
 Каждый пуш в `main` собирается в GitHub Actions и выкладывается в релиз `v<versionName>`.
 Новая версия в `app/build.gradle.kts` даёт новый релиз, та же версия обновляет APK в существующем.
 
+### Devcontainer и установка на телефон (Linux)
+
+Откройте репозиторий в VS Code и выберите «Reopen in Container». Конфигурация по умолчанию использует
+adb-сервер хоста (на хосте нужен `adb`), вариант `usb` запускает сервер внутри контейнера.
+
+```bash
+scripts/phone.sh doctor                  # проверить окружение
+scripts/phone.sh                         # собрать, установить и запустить «Aria Dev»
+scripts/phone.sh pair 192.168.1.5:37123  # по Wi-Fi: сопряжение
+scripts/phone.sh connect 192.168.1.5:41234
+scripts/phone.sh logs
+```
+
 ### Подпись
 
 Чтобы обновления ставились поверх старой версии, релизы должны подписываться одним ключом.

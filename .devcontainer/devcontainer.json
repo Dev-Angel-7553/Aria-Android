@@ -1,0 +1,19 @@
+{
+  "name": "Aria Android",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "vscode",
+  // Share the host network: adb in the container then talks to the adb server
+  // of the host on 127.0.0.1:5037, without exposing that port to the LAN.
+  "runArgs": ["--network=host"],
+  "containerEnv": { "ADB_MODE": "host" },
+  // Runs on the host, before the container starts.
+  "initializeCommand": "command -v adb >/dev/null 2>&1 && adb start-server || true",
+  "mounts": [
+    "source=aria-gradle,target=/home/vscode/.gradle,type=volume",
+    // Keeps the debug signing key (updates install over each other) and the adb key.
+    "source=aria-android,target=/home/vscode/.android,type=volume"
+  ],
+  "customizations": {
+    "vscode": { "extensions": ["fwcd.kotlin", "vscjava.vscode-gradle"] }
+  }
+}
