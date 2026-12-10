@@ -12,7 +12,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class YandexClientFallbackTest {
-    private fun libraryClient(tracks: (okhttp3.Request) -> Pair<Int, String>): YandexClient {
+    private fun libraryClient(
+        pause: suspend (Long) -> Unit = {},
+        tracks: (okhttp3.Request) -> Pair<Int, String>,
+    ): YandexClient {
         val http = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val (code, body) = when (request.url.encodedPath) {
@@ -25,7 +28,7 @@ class YandexClientFallbackTest {
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
                 .code(code).message("Test").body(body.toResponseBody("application/json".toMediaType())).build()
         }.build()
-        return YandexClient("test-token", http, pause = {})
+        return YandexClient("test-token", http, pause = pause)
     }
 
     @Test
@@ -49,9 +52,9 @@ class YandexClientFallbackTest {
     @Test
     fun `cancellation stops fallback requests`() = runBlocking {
         var requests = 0
-        val result = libraryClient {
+        val result = libraryClient(pause = { throw kotlinx.coroutines.CancellationException("cancelled") }) {
             requests++
-            throw kotlinx.coroutines.CancellationException("cancelled")
+            503 to """{"error":"temporarily unavailable"}"""
         }.likedTracks()
         assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
         assertEquals(1, requests)
