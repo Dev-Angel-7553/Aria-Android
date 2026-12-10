@@ -12,6 +12,67 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class YandexClientFallbackTest {
+    private fun libraryClient(
+        pause: suspend (Long) -> Unit = {},
+        tracks: (okhttp3.Request) -> Pair<Int, String>,
+    ): YandexClient {
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val (code, body) = when (request.url.encodedPath) {
+                "/account/status" -> 200 to
+                    """{"result":{"account":{"uid":"1","login":"rita"}}}"""
+                "/users/1/likes/tracks" -> 200 to
+                    """{"result":{"library":{"tracks":[{"id":"11"},{"id":"12"}]}}}"""
+                else -> tracks(request)
+            }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                .code(code).message("Test").body(body.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        return YandexClient("test-token", http, pause = pause)
+    }
+
+    @Test
+    fun `failed track requests do not become a successful empty library`() = runBlocking {
+        val result = libraryClient { throw java.io.IOException("offline") }.likedTracks()
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is java.io.IOException)
+    }
+
+    @Test
+    fun `token rejection stops fallback requests`() = runBlocking {
+        var requests = 0
+        val result = libraryClient {
+            requests++
+            401 to """{"error":"unauthorized"}"""
+        }.likedTracks()
+        assertTrue(result.exceptionOrNull()?.isTokenRejected() == true)
+        assertEquals(1, requests)
+    }
+
+    @Test
+    fun `cancellation stops fallback requests`() = runBlocking {
+        var requests = 0
+        val result = libraryClient(pause = { throw kotlinx.coroutines.CancellationException("cancelled") }) {
+            requests++
+            503 to """{"error":"temporarily unavailable"}"""
+        }.likedTracks()
+        assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertEquals(1, requests)
+    }
+
+    @Test
+    fun `explicit unavailable items are not retried and valid batch tracks survive`() = runBlocking {
+        for (error in listOf("\"not-found\"", "{\"name\":\"not-found\"}")) {
+            var requests = 0
+            val tracks = libraryClient {
+                requests++
+                200 to """{"result":[{"id":"11","title":"Track"},{"id":"12","error":$error}]}"""
+            }.likedTracks().getOrThrow()
+            assertEquals(listOf("11"), tracks.map { it.id })
+            assertEquals(1, requests)
+        }
+    }
+
     @Test
     fun `library falls back to post when old track request returns cover error`() = runBlocking {
         val requests = Collections.synchronizedList(mutableListOf<Pair<String, String>>())

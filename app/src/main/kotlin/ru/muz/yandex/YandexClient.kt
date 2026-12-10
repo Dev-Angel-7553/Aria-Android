@@ -1,6 +1,7 @@
 package ru.muz.yandex
 
 import ru.muz.net.readText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -553,19 +554,18 @@ class YandexClient(
     private suspend fun requireAccount(): Account = account ?: accountInfo().getOrThrow()
 
     private suspend fun fetchTracks(ids: List<String>, onPartial: ((List<Track>) -> Unit)? = null): List<Track> {
-        val tag = "YandexTrackFetch"
-        val startedAt = System.currentTimeMillis()
         val requested = ids.filter(String::isNotBlank).distinct()
         if (requested.isEmpty()) return emptyList()
-        fun isMissing(id: String) = trackCache[id] == null && trackCache[id.substringBefore(':')] == null
+        val rejected = hashSetOf<String>()
+        fun isMissing(id: String) = id.substringBefore(':') !in rejected &&
+            trackCache[id] == null && trackCache[id.substringBefore(':')] == null
         fun resolved() = requested.mapNotNull { trackCache[it] ?: trackCache[it.substringBefore(':')] }
         val missing = requested.filter(::isMissing)
         if (missing.isNotEmpty()) {
             val batches = missing.chunked(TRACK_BATCH_SIZE)
             for ((index, chunk) in batches.withIndex()) {
                 if (index > 0) pause(TRACK_REQUEST_INTERVAL_MS)
-                val t0 = System.currentTimeMillis()
-                val fetched = fetchTrackChunk(chunk)
+                val fetched = fetchTrackChunk(chunk, rejected)
                 cacheTracks(fetched)
                 if (index < batches.lastIndex) onPartial?.invoke(resolved())
             }
@@ -573,10 +573,9 @@ class YandexClient(
             if (unresolved.isNotEmpty()) {
                 onPartial?.invoke(resolved())
                 val retryBatches = unresolved.chunked(TRACK_RETRY_BATCH_SIZE)
-                for ((index, chunk) in retryBatches.withIndex()) {
+                for (chunk in retryBatches) {
                     pause(TRACK_RETRY_INTERVAL_MS)
-                    val t0 = System.currentTimeMillis()
-                    val fetched = fetchTrackChunk(chunk)
+                    val fetched = fetchTrackChunk(chunk, rejected)
                     cacheTracks(fetched)
                 }
                 val stubborn = unresolved.filter(::isMissing)
@@ -584,10 +583,9 @@ class YandexClient(
                 // takes minutes. Only go smaller if the retry showed that asking again helps.
                 if (stubborn.size < unresolved.size) {
                     val stubbornBatches = stubborn.chunked(TRACK_STUBBORN_BATCH_SIZE)
-                    for ((index, chunk) in stubbornBatches.withIndex()) {
+                    for (chunk in stubbornBatches) {
                         pause(TRACK_RETRY_INTERVAL_MS)
-                        val t0 = System.currentTimeMillis()
-                        val fetched = fetchTrackChunk(chunk)
+                        val fetched = fetchTrackChunk(chunk, rejected)
                         cacheTracks(fetched)
                     }
                 }
@@ -606,19 +604,28 @@ class YandexClient(
         }
     }
 
-    private suspend fun fetchTrackChunk(chunk: List<String>): Map<String, Track> {
+    private suspend fun fetchTrackChunk(chunk: List<String>, rejected: MutableSet<String>): Map<String, Track> {
         if (chunk.isEmpty()) return emptyMap()
-        suspend fun tryRequest(block: suspend () -> JsonArray): JsonArray =
-            runCatching { requestWithRetry(block = block) }.getOrDefault(JsonArray(emptyList()))
+        var receivedResponse = false
+        var lastFailure: Exception? = null
+        suspend fun tryRequest(block: suspend () -> JsonArray): JsonArray = try {
+            requestWithRetry(block = block).also { receivedResponse = true }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            // Authentication failures cannot be fixed by another request format.
+            if (error.isTokenRejected()) throw error
+            lastFailure = error
+            JsonArray(emptyList())
+        }
 
         val found = linkedMapOf<String, Track>()
-        val rejected = hashSetOf<String>()
         fun collect(values: JsonArray) {
             values.forEach { item ->
                 val obj = item.asObject() ?: return@forEach
                 val source = obj.obj("track") ?: obj
-                val err = obj.string("error") ?: source.string("error")
-                if (err != null) {
+                val err = obj["error"] ?: source["error"]
+                if (err != null && err !is kotlinx.serialization.json.JsonNull) {
                     listOfNotNull(source.string("realId"), source.string("id"), obj.string("id"))
                         .map { it.substringBefore(':') }
                         .forEach { rejected += it }
@@ -671,6 +678,8 @@ class YandexClient(
                 ).trackElements()
             })
         }
+        // A transport failure is not an empty library: leave the cached snapshot intact.
+        if (!receivedResponse) throw lastFailure ?: IOException("Не удалось загрузить треки")
         return found
     }
 
