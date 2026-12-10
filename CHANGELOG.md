@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.51
+
+- Preserve the cached library when every track request fails instead of saving a successful empty sync
+- Stop track fallback requests immediately on cancellation or token rejection
+- Skip explicitly unavailable tracks during later retry batches, including structured API errors
+- Use Maven Central's canonical endpoint for Robolectric dependencies to fix CI download failures
 
 - Fixed liked-track loading stalling when Yandex returns unavailable tracks inside a batch: valid tracks from the same batch are kept instead of discarded, and unavailable items are no longer retried repeatedly
 - On first sign-in, liked tracks appear batch by batch with a loading counter, while Home recommendations open without waiting for the entire library to finish
