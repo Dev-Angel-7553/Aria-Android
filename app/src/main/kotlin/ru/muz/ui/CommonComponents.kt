@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -360,10 +361,22 @@ internal fun Artwork(url: String?, modifier: Modifier, radius: Dp) {
 
 @Composable
 private fun ArtworkPlaceholder() {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-        MorphLoading(Modifier.fillMaxSize(0.28f), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f))
+    val phase = loadingPhase()
+    val ink = MaterialTheme.colorScheme.onSurface
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val x = size.width * (phase * 2f - 0.5f)
+        drawRect(androidx.compose.ui.graphics.Brush.linearGradient(
+            listOf(ink.copy(alpha = 0.04f), ink.copy(alpha = 0.15f), ink.copy(alpha = 0.04f)),
+            androidx.compose.ui.geometry.Offset(x - size.width * 0.4f, 0f),
+            androidx.compose.ui.geometry.Offset(x + size.width * 0.4f, size.height * 0.25f),
+        ))
     }
 }
+
+@Composable
+internal fun Modifier.trackMarquee(): Modifier =
+    if (LocalReduceMotion.current || !LocalPlayerTransitions.current) this
+    else basicMarquee(iterations = 2, initialDelayMillis = 1800, velocity = 26.dp)
 
 @Composable
 internal fun CompactPlayer(
@@ -443,6 +456,7 @@ internal fun CompactPlayer(
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(
                     state.title,
+                    modifier = Modifier.trackMarquee(),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -230,8 +230,10 @@ internal fun FullPlayerScreen(
     val glassDock = if (glassStyle && modern) playerGlass else null
     var dockHeightPx by remember { mutableStateOf(0) }
     val dockHeight = with(androidx.compose.ui.platform.LocalDensity.current) { dockHeightPx.toDp() }
-    val coverBackground = !LocalHighContrast.current && (settings.coverColorBackground || glassStyle)
-    val useCoverPalette = settings.coverAccent && state.coverUrl != null && !LocalHighContrast.current
+    val minimal = settings.appStyle == ru.muz.settings.AppStyle.MINIMAL
+    val oled = settings.themeMode == ru.muz.settings.ThemeMode.AMOLED
+    val coverBackground = !LocalHighContrast.current && settings.coverColorBackground && !minimal && !oled
+    val useCoverPalette = !minimal && settings.coverAccent && state.coverUrl != null && !LocalHighContrast.current
     val baseScheme = MaterialTheme.colorScheme
     val playerScheme = remember(animatedTint, baseScheme, useCoverPalette) {
         if (useCoverPalette) staticScheme(animatedTint.toArgb(), androidx.core.graphics.ColorUtils.calculateLuminance(baseScheme.background.toArgb()) < 0.5)
@@ -248,12 +250,12 @@ internal fun FullPlayerScreen(
             MovingCoverBackground(
                 animatedTint,
                 playing = state.isPlaying,
-                strength = if (modern) 0.85f else 0.62f,
+                strength = when { glassStyle -> 0.92f; settings.appStyle == ru.muz.settings.AppStyle.MATERIAL_YOU -> 0.42f; else -> 0.62f },
                 pulse = if (settings.pulseBackground && state.isPlaying) settings.pulseStrength / 100f else 0f,
             )
         }
         Column(
-            Modifier.fillMaxSize().then(if (coverBackground) Modifier else backdrop).statusBarsPadding().navigationBarsPadding()
+            Modifier.fillMaxSize().then(if (coverBackground) Modifier else if (oled || minimal) Modifier.background(baseScheme.background) else backdrop).statusBarsPadding().navigationBarsPadding()
             .offset(x = playerOffset).graphicsLayer {
                 alpha = if (reduceMotion) 1f else 1f - (abs(playerDrag) / 900f).coerceIn(0f, 0.14f)
             }.then(playerSwipeModifier)
@@ -514,10 +516,13 @@ internal fun FullPlayerScreen(
                     val index = entry.index
                     val track = entry.track
                     Row(
-                        Modifier.fillMaxWidth().clickable {
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (index == state.queueIndex) Accent.copy(alpha = 0.13f) else Color.Transparent)
+                            .clickable {
                             onQueueTrack(index)
                             showQueue = false
-                        }.padding(horizontal = 20.dp, vertical = 9.dp),
+                        }.padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Artwork(track.coverUrl, Modifier.size(48.dp), 9.dp)
@@ -580,14 +585,7 @@ private fun PlayerHeader(
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (showLyrics) "Текст песни" else "Сейчас играет", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sleepLabel != null) {
-                Text(
-                    "$sleepLabel · отменить",
-                    color = PlayerAccent,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onCancelSleep).padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                SleepBadge(sleepLabel, onCancelSleep)
             } else if (showLyrics) {
                 Text(
                     listOf(state.artist, state.title).filter { it.isNotBlank() }.joinToString(" — "),
@@ -726,7 +724,7 @@ private fun LyricsDock(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             PlayerCrossfade(state.coverUrl, Modifier.size(50.dp)) { url -> Artwork(url, Modifier.fillMaxSize(), 9.dp) }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(state.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(state.title, modifier = Modifier.trackMarquee(), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(state.artist, color = SoftText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = onLike) {
@@ -887,7 +885,13 @@ private fun PlayerArtwork(
             )
         }
     } else Modifier
-    val corner = 26.dp * LocalArtworkCornerScale.current * LocalCornerRadiusScale.current
+    val radius = when (LocalAppStyle.current) {
+        ru.muz.settings.AppStyle.GLASS -> 32.dp
+        ru.muz.settings.AppStyle.MATERIAL_YOU -> 44.dp
+        ru.muz.settings.AppStyle.MINIMAL -> 6.dp
+        else -> 26.dp
+    }
+    val corner = radius * LocalArtworkCornerScale.current * LocalCornerRadiusScale.current
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier.fillMaxWidth().offset(y = artworkOffset).graphicsLayer {
             alpha = if (reduceMotion) 1f else 1f - (abs(verticalDrag) / 850f).coerceIn(0f, 0.16f)
@@ -905,9 +909,17 @@ private fun PlayerArtwork(
             shadowElevation = 18.dp.toPx()
             shape = RoundedCornerShape(corner)
             clip = true
-        }, 26.dp) }
+        }, radius) }
         if (heart.value in 0.001f..0.999f) {
             val k = heart.value
+            androidx.compose.foundation.Canvas(Modifier.size(176.dp)) {
+                repeat(10) { i ->
+                    val angle = i * kotlin.math.PI / 5
+                    val distance = size.minDimension * (0.23f + 0.25f * k)
+                    drawCircle(Color.White.copy(alpha = 1f - k), (2f + i % 3).dp.toPx() * (1f - k),
+                        center + androidx.compose.ui.geometry.Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat()) * distance)
+                }
+            }
             Icon(
                 Icons.Rounded.Favorite,
                 null,

@@ -114,12 +114,6 @@ internal fun UnifiedPlayerHeader(
     onCancelSleep: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Box(
-            Modifier.fillMaxWidth().height(20.dp).clickable(onClickLabel = tr("Свернуть плеер"), onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.width(38.dp).height(5.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)))
-        }
         Row(
             Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -130,13 +124,7 @@ internal fun UnifiedPlayerHeader(
                     Text(if (showing) "Текст песни" else "Сейчас играет", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 androidx.compose.animation.AnimatedVisibility(sleepLabel != null) {
-                    Text(
-                        "${sleepLabel.orEmpty()} · отменить",
-                        color = PlayerAccent,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onCancelSleep).padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
+                    SleepBadge(sleepLabel.orEmpty(), onCancelSleep)
                 }
             }
             IconButton(onClick = onMore) { Icon(Icons.Rounded.MoreHoriz, "Ещё") }
@@ -161,7 +149,7 @@ internal fun LyricsTrackStrip(
             Modifier.size(52.dp).playerArtworkTransition(state.mediaId, state.coverUrl).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = tr("Обложка"), onClick = onCover),
         ) { url -> Artwork(url, Modifier.fillMaxSize(), 10.dp) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            androidx.compose.material3.Text(state.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            androidx.compose.material3.Text(state.title, modifier = Modifier.trackMarquee(), fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             androidx.compose.material3.Text(
                 state.artist,
                 color = SoftText,
@@ -270,4 +258,14 @@ internal fun DockOverlay(visible: Boolean, modifier: Modifier, onShow: () -> Uni
             }
         }
     }
+}
+
+@Composable
+internal fun SleepBadge(label: String, onCancel: () -> Unit) {
+    Text(
+        "$label  ×", color = PlayerAccent, fontSize = 12.sp, maxLines = 1,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(PlayerAccent.copy(alpha = 0.12f))
+            .clickable(onClickLabel = tr("Отключить таймер сна"), onClick = onCancel)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
