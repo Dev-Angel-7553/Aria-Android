@@ -59,6 +59,7 @@ internal object AccountWipe {
         }
         if (!playback.resetSession()) clean = false
         withContext(Dispatchers.IO) {
+            step { check(File(app.filesDir, "track_extras").deleteRecursively()) }
             step { LibrarySnapshotStore(app).clear() }
             step { ResumeStore(app).clear() }
             step { check(app.getSharedPreferences("aria_moments", Context.MODE_PRIVATE).edit().clear().commit()) }

@@ -145,7 +145,9 @@ internal fun FullPlayerScreen(
     val position by rememberPlaybackPosition(state)
     var moments by remember { mutableStateOf(false) }
     var loop by remember(state.mediaId) { mutableStateOf<Pair<Long, Long?>?>(null) }
-    val playerTools = tools.copy(onMoments = { moments = true })
+    var editTrack by remember { mutableStateOf(false) }
+    val extras = rememberTrackExtras(state.mediaId, editTrack) { editTrack = false }
+    val playerTools = tools.copy(onMoments = { moments = true }, onExtras = { editTrack = true })
     val end = loop?.second
     if (end != null && state.isPlaying) {
         LaunchedEffect(end, state.mediaId, loop?.first) {
@@ -268,6 +270,7 @@ internal fun FullPlayerScreen(
     }
     MaterialTheme(colorScheme = playerScheme) {
     androidx.compose.runtime.CompositionLocalProvider(
+        LocalClip provides if (reduceMotion || showLyrics || !settings.animatePlayerTransitions) null else extras.clip,
         LocalReduceMotion provides (LocalReduceMotion.current || settings.nightPlayer),
         LocalPlayerTransitions provides (LocalPlayerTransitions.current && !settings.nightPlayer),
         LocalPlayerAccent provides if (useCoverPalette) playerScheme.primary else null,
@@ -304,33 +307,38 @@ internal fun FullPlayerScreen(
                     lyrics.lines.isEmpty() -> 2
                     else -> 3
                 }
-                PlayerCrossfade(lyricsPage, pageModifier) { page ->
-                    Column(Modifier.fillMaxSize()) {
-                        when {
-                            page == 0 -> LyricsLoading(lyricsStatus, Modifier.weight(1f))
-                            page == 1 -> LyricsError(lyricsError, onRetryLyrics, onToggleView, searchLyricsOnline, Modifier.weight(1f))
-                            page == 2 -> LyricsEmpty(
-                                onRetry = onRetryLyrics,
-                                onOpenPlayer = onToggleView,
-                                onSearchOnline = searchLyricsOnline,
-                                modifier = Modifier.weight(1f),
-                            )
-                            else -> LyricsScreen(
-                                lyrics = lyrics,
-                                positionMs = (position + settings.lyricsOffsetMs).coerceAtLeast(0),
-                                discontinuity = state.discontinuity,
-                                onSeek = { onSeek((it - settings.lyricsOffsetMs).coerceAtLeast(0)) },
-                                onLongPressLine = { quoteStart = it },
-                                settings = lyricsSettingsFor(settings),
-                                modifier = Modifier.weight(1f),
-                                background = Color.Transparent,
-                            )
+                Column(pageModifier) {
+                    if (extras.translation != null || extras.backing != null) {
+                        ExtraVocals(extras, (position + settings.lyricsOffsetMs).coerceAtLeast(0))
+                    }
+                    PlayerCrossfade(lyricsPage, Modifier.weight(1f)) { page ->
+                        Column(Modifier.fillMaxSize()) {
+                            when {
+                                page == 0 -> LyricsLoading(lyricsStatus, Modifier.weight(1f))
+                                page == 1 -> LyricsError(lyricsError, onRetryLyrics, onToggleView, searchLyricsOnline, Modifier.weight(1f))
+                                page == 2 -> LyricsEmpty(
+                                    onRetry = onRetryLyrics,
+                                    onOpenPlayer = onToggleView,
+                                    onSearchOnline = searchLyricsOnline,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                else -> LyricsScreen(
+                                    lyrics = lyrics,
+                                    positionMs = (position + settings.lyricsOffsetMs).coerceAtLeast(0),
+                                    discontinuity = state.discontinuity,
+                                    onSeek = { onSeek((it - settings.lyricsOffsetMs).coerceAtLeast(0)) },
+                                    onLongPressLine = { quoteStart = it },
+                                    settings = lyricsSettingsFor(settings),
+                                    modifier = Modifier.weight(1f),
+                                    background = Color.Transparent,
+                                )
+                            }
                         }
                     }
-                }
+            }
             }
             if (modern) {
-                UnifiedPlayerHeader(
+                if (!showLyrics || dockVisible) UnifiedPlayerHeader(
                     lyrics = showLyrics,
                     sleepLabel = sleepLabel,
                     onBack = onBack,
@@ -340,7 +348,7 @@ internal fun FullPlayerScreen(
                 PlayerCrossfade(showLyrics, Modifier.weight(1f)) { lyricsVisible ->
                     if (lyricsVisible) {
                         Column(Modifier.fillMaxSize()) {
-                            LyricsTrackStrip(state, liked, onCover = onToggleView, onArtist = onArtist, onLike = like)
+                            if (dockVisible) LyricsTrackStrip(state, liked, onCover = onToggleView, onArtist = onArtist, onLike = like)
                             lyricsPages(Modifier.weight(1f).fillMaxWidth())
                         }
                     } else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = dockHeight + 8.dp)) {
@@ -474,6 +482,7 @@ internal fun FullPlayerScreen(
         AriaSheet(onDismissRequest = { lyricsMenu = false }) {
           Column(Modifier.verticalScroll(rememberScrollState())) {
             PlayerSheetAction(Icons.Rounded.Image, "Обложка и управление") { lyricsMenu = false; onToggleView() }
+            PlayerSheetAction(PlayerAction.EXTRAS.icon(), "Оформление трека") { lyricsMenu = false; editTrack = true }
             PlayerSheetAction(PlayerAction.MOMENTS.icon(), "Моменты") { lyricsMenu = false; moments = true }
             PlayerSheetAction(Icons.Rounded.QueueMusic, "Очередь") { lyricsMenu = false; showQueue = true }
             PlayerSheetAction(Icons.Rounded.FormatQuote, "Карточка с цитатой") { lyricsMenu = false; onQuote() }
@@ -954,6 +963,11 @@ private fun PlayerArtwork(
                 scaleX = zoom?.value ?: 1f
                 scaleY = scaleX
             }, 0.dp)
+            LocalClip.current?.let { clip ->
+                if (url == state.coverUrl) androidx.compose.runtime.key(clip, state.mediaId) {
+                    CoverLoop(clip, state.isPlaying)
+                }
+            }
         } }
         if (heart.value in 0.001f..0.999f) {
             val k = heart.value
@@ -1072,6 +1086,7 @@ private fun PlayerDetails(
                 PlayerAction.COPY_ARTIST -> onCopyArtist()
                 PlayerAction.TRACK_WAVE -> tools.onTrackWave()
                 PlayerAction.DISLIKE -> tools.onDislike()
+                PlayerAction.EXTRAS -> tools.onExtras()
                 PlayerAction.MOMENTS -> tools.onMoments()
                 PlayerAction.PRIVATE -> tools.onPrivate(!tools.privateSession)
             }

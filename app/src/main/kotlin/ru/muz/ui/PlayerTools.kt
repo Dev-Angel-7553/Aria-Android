@@ -60,6 +60,7 @@ internal data class PlayerTools(
     val trackLink: String? = null,
     val resolveAudio: (suspend () -> Result<String>)? = null,
     val onTrackWave: () -> Unit = {},
+    val onExtras: () -> Unit = {},
     val onMoments: () -> Unit = {},
     val onDislike: () -> Unit = {},
     val privateSession: Boolean = false,
@@ -82,6 +83,7 @@ internal fun PlayerAction.title(): String = when (this) {
     PlayerAction.COPY_ARTIST -> "Копировать исполнителей"
     PlayerAction.TRACK_WAVE -> "Волна по треку"
     PlayerAction.DISLIKE -> "Не рекомендовать"
+    PlayerAction.EXTRAS -> "Оформление трека"
     PlayerAction.MOMENTS -> "Моменты"
     PlayerAction.PRIVATE -> "Приватный режим"
 }
@@ -100,6 +102,7 @@ internal fun PlayerAction.icon(): ImageVector = when (this) {
     PlayerAction.COPY_ARTIST -> Icons.Rounded.ContentCopy
     PlayerAction.TRACK_WAVE -> Icons.Rounded.GraphicEq
     PlayerAction.DISLIKE -> Icons.Rounded.Block
+    PlayerAction.EXTRAS -> Icons.Rounded.Image
     PlayerAction.MOMENTS -> Icons.Rounded.Bookmark
     PlayerAction.PRIVATE -> Icons.Rounded.VisibilityOff
 }
