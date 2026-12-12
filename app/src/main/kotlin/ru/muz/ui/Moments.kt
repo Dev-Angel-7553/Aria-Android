@@ -38,7 +38,9 @@ internal fun MomentsSheet(
             }.getOrNull()
         }.sortedByDescending { it.first }.map { it.second })
     }
-    val second by rememberUpdatedState(position().coerceAtLeast(0) / 1000)
+    val clock by rememberUpdatedState(position)
+    val second by remember { derivedStateOf { clock().coerceAtLeast(0) / 1000 } }
+    val canFinish by remember(loop) { derivedStateOf { loop != null && clock() >= loop.first + 1000 } }
     AriaSheet(onDismissRequest = close) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text("Моменты", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
@@ -58,7 +60,7 @@ internal fun MomentsSheet(
                 val a = loop?.first
                 val b = loop?.second
                 TextButton(onClick = { onLoop(position() to null) }) { Text("A · ${a?.let(::formatDuration) ?: "—"}") }
-                TextButton(enabled = a != null && position() >= a + 1000, onClick = {
+                TextButton(enabled = canFinish, onClick = {
                     if (a != null && position() >= a + 1000) onLoop(a to position())
                 }) { Text("B · ${b?.let(::formatDuration) ?: "—"}") }
                 if (a != null) TextButton(onClick = { onLoop(null) }) { Text("Сбросить") }

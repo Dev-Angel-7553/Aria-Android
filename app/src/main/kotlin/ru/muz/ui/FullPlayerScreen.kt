@@ -177,23 +177,32 @@ internal fun FullPlayerScreen(
             if (!showLyrics) onToggleView()
         }
     }
-    val reduceMotion = LocalReduceMotion.current || settings.nightPlayer
+    val reduceMotion = LocalReduceMotion.current || settings.nightPlayer || !settings.animatePlayerTransitions
     var showQueue by remember { mutableStateOf(false) }
     var playerDrag by remember(state.mediaId) { mutableFloatStateOf(0f) }
+    val dragDp = with(androidx.compose.ui.platform.LocalDensity.current) { playerDrag.toDp().value }
     val playerOffset by animateDpAsState(
-        targetValue = (if (reduceMotion) 0f else playerDrag / 5f).coerceIn(-34f, 34f).dp,
+        targetValue = (if (reduceMotion) 0f else dragDp * 0.42f).coerceIn(-34f, 34f).dp,
         animationSpec = followFinger(playerDrag != 0f),
         label = "full-player-swipe",
     )
     val playerSwipeModifier = if (settings.fullPlayerSwipe && !showLyrics) {
         Modifier.pointerInput(state.mediaId, showLyrics) {
+            val velocity = androidx.compose.ui.input.pointer.util.VelocityTracker()
+            val threshold = 52.dp.toPx()
+            val flick = 650.dp.toPx()
             detectHorizontalDragGestures(
-                onDragStart = { playerDrag = 0f },
-                onHorizontalDrag = { change, amount -> change.consume(); playerDrag += amount },
+                onDragStart = { velocity.resetTracking(); playerDrag = 0f },
+                onHorizontalDrag = { change, amount ->
+                    velocity.addPosition(change.uptimeMillis, change.position)
+                    change.consume()
+                    playerDrag += amount
+                },
                 onDragEnd = {
+                    val speed = velocity.calculateVelocity().x
                     when {
-                        playerDrag < -100f -> onNext()
-                        playerDrag > 100f -> onPrevious()
+                        playerDrag < -threshold || (playerDrag < -threshold / 3 && speed < -flick) -> onNext()
+                        playerDrag > threshold || (playerDrag > threshold / 3 && speed > flick) -> onPrevious()
                     }
                     playerDrag = 0f
                 },
@@ -289,7 +298,7 @@ internal fun FullPlayerScreen(
         Column(
             Modifier.fillMaxSize().then(if (coverBackground) Modifier else if (oled || minimal) Modifier.background(playerScheme.background) else backdrop).statusBarsPadding().navigationBarsPadding()
             .offset(x = playerOffset).graphicsLayer {
-                alpha = if (reduceMotion) 1f else 1f - (abs(playerDrag) / 900f).coerceIn(0f, 0.14f)
+                alpha = if (reduceMotion) 1f else 1f - (abs(dragDp) / 620f).coerceIn(0f, 0.14f)
             }.then(playerSwipeModifier)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
@@ -335,20 +344,26 @@ internal fun FullPlayerScreen(
                             }
                         }
                     }
-            }
+                }
             }
             if (modern) {
-                if (!showLyrics || dockVisible) UnifiedPlayerHeader(
-                    lyrics = showLyrics,
-                    sleepLabel = sleepLabel,
-                    onBack = onBack,
-                    onMore = { lyricsMenu = true },
-                    onCancelSleep = { tools.onSleep(0) },
-                )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !showLyrics || dockVisible, enter = revealIn(), exit = revealOut(),
+                ) {
+                    UnifiedPlayerHeader(
+                        lyrics = showLyrics,
+                        sleepLabel = sleepLabel,
+                        onBack = onBack,
+                        onMore = { lyricsMenu = true },
+                        onCancelSleep = { tools.onSleep(0) },
+                    )
+                }
                 PlayerCrossfade(showLyrics, Modifier.weight(1f)) { lyricsVisible ->
                     if (lyricsVisible) {
                         Column(Modifier.fillMaxSize()) {
-                            if (dockVisible) LyricsTrackStrip(state, liked, onCover = onToggleView, onArtist = onArtist, onLike = like)
+                            androidx.compose.animation.AnimatedVisibility(dockVisible, enter = revealIn(), exit = revealOut()) {
+                                LyricsTrackStrip(state, liked, onCover = onToggleView, onArtist = onArtist, onLike = like)
+                            }
                             lyricsPages(Modifier.weight(1f).fillMaxWidth())
                         }
                     } else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = dockHeight + 8.dp)) {
@@ -919,8 +934,8 @@ private fun PlayerArtwork(
                 onVerticalDrag = { change, amount -> change.consume(); verticalDrag += amount },
                 onDragEnd = {
                     when {
-                        verticalDrag < -110f -> onSwipeUp()
-                        verticalDrag > 110f -> onSwipeDown()
+                        verticalDrag < -48.dp.toPx() -> onSwipeUp()
+                        verticalDrag > 48.dp.toPx() -> onSwipeDown()
                     }
                     verticalDrag = 0f
                 },
@@ -949,7 +964,7 @@ private fun PlayerArtwork(
         }.then(gesture),
         contentAlignment = Alignment.Center,
     ) {
-        val wanted = maxWidth * (artworkPercent / 100f).coerceIn(0.7f, 1f)
+        val wanted = maxWidth * (artworkPercent / 110f).coerceIn(0.63f, 1f)
         val side = if (maxHeight.value.isFinite() && maxHeight > 0.dp) minOf(wanted, maxHeight - 12.dp).coerceAtLeast(96.dp) else wanted
         PlayerCrossfade(state.coverUrl,
             Modifier.size(side).playerArtworkTransition(state.mediaId, state.coverUrl).then(doubleTap),

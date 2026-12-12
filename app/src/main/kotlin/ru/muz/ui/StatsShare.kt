@@ -152,8 +152,8 @@ internal fun StatsShareDialog(data: PeriodStats, onDismiss: () -> Unit) {
                             if (index == 0) StatsCardContent(data, accent, fullW)
                             else StoryPage(data, pages[index], accent, fullW)
                         }
-                        }
                     }
+                  }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(onClick = { export(false) }, enabled = !busy, modifier = Modifier.weight(1f)) {
