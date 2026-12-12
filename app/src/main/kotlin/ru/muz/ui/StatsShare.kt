@@ -3,6 +3,10 @@ package ru.muz.ui
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,12 +72,21 @@ import ru.muz.theme.ColorMath
 internal fun StatsShareDialog(data: PeriodStats, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val layer = rememberGraphicsLayer()
+    val pages = remember(data) { buildList {
+        add("Итоги")
+        if (data.topTracks.isNotEmpty()) add("Трек")
+        if (data.topArtists.isNotEmpty()) add("Исполнитель")
+        if (data.activeDays > 0) add("Ритм")
+    } }
+    val pager = rememberPagerState { pages.size }
+    val layers = pages.map { key(it) { rememberGraphicsLayer() } }
+    val page = pager.settledPage.coerceIn(pages.indices)
     var busy by remember { mutableStateOf(false) }
     val accent = Accent
 
     fun export(share: Boolean) {
-        if (busy) return
+        if (busy || pager.isScrollInProgress) return
+        val layer = layers[page]
         busy = true
         scope.launch {
             runCatching {
@@ -84,7 +97,7 @@ internal fun StatsShareDialog(data: PeriodStats, onDismiss: () -> Unit) {
                         out.toByteArray()
                     }
                 }
-                val name = "Aria итоги ${data.period.title().lowercase()}.png"
+                val name = "Aria итоги ${data.period.title().lowercase()}-${page + 1}.png"
                 if (share) {
                     TrackTransfer.shareExport(context, name, "image/png", png, "Поделиться итогами").getOrThrow()
                 } else {
@@ -104,7 +117,21 @@ internal fun StatsShareDialog(data: PeriodStats, onDismiss: () -> Unit) {
                     IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Закрыть") }
                     Text("Итоги · ${data.period.title()}", fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
                 }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    pages.forEachIndexed { index, name ->
+                        Column(Modifier.weight(1f).clickable(enabled = !busy) {
+                            scope.launch { pager.animateScrollToPage(index) }
+                        }.padding(vertical = 8.dp)) {
+                            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+                                .background(if (page == index) accent else SoftText.copy(alpha = 0.22f)))
+                            Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (index == page) accent else SoftText,
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !busy) { index ->
+                  val layer = layers[index]
+                  BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                     val density = LocalDensity.current
                     val fullW = with(density) { 1080.toDp() }
                     val fullH = with(density) { 1920.toDp() }
@@ -122,7 +149,9 @@ internal fun StatsShareDialog(data: PeriodStats, onDismiss: () -> Unit) {
                                     drawLayer(layer)
                                 },
                         ) {
-                            StatsCardContent(data, accent, fullW)
+                            if (index == 0) StatsCardContent(data, accent, fullW)
+                            else StoryPage(data, pages[index], accent, fullW)
+                        }
                         }
                     }
                 }
@@ -192,5 +221,60 @@ private fun StatsCardContent(data: PeriodStats, accent: Color, w: Dp) {
             Spacer(Modifier.weight(1f))
             Text("Aria", color = soft, fontSize = (w * 0.04f).sp(), fontWeight = FontWeight.Black)
         }
+    }
+}
+
+@Composable
+private fun StoryPage(data: PeriodStats, page: String, accent: Color, w: Dp) {
+    val density = LocalDensity.current
+    fun size(f: Float) = with(density) { (w * f).toSp() }
+    val track = data.topTracks.firstOrNull()
+    val artist = data.topArtists.firstOrNull()
+    val rhythm = page == "Ритм"
+    val hit = page == "Трек"
+    val title = when {
+        rhythm -> formatListening(data.averageDayMs)
+        hit -> track?.title.orEmpty()
+        else -> artist?.name.orEmpty()
+    }
+    val detail = when {
+        rhythm -> "В среднем за активный день"
+        hit -> track?.artist.orEmpty()
+        else -> formatListening(artist?.listenedMs ?: 0L)
+    }
+    val deep = Color(0xFF101017)
+    val hue = androidx.compose.ui.graphics.lerp(deep, accent, 0.42f)
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(hue, deep, Color.Black)))
+        .padding(w * 0.08f)) {
+        Text("Aria   /   ${data.period.headline()}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = size(0.044f))
+        Spacer(Modifier.weight(1f))
+        if (rhythm) {
+            val peak = data.hours.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+            Row(Modifier.fillMaxWidth().height(w * 0.48f), verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(w * 0.009f)) {
+                data.hours.forEach { value ->
+                    Box(Modifier.weight(1f).height(w * (0.012f + 0.45f * (value.toFloat() / peak)))
+                        .clip(CircleShape).background(if (value == peak) Color.White else accent))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("00", "12", "24").forEach { Text(it, color = Color.White, fontSize = size(0.03f)) }
+            }
+        } else {
+            Artwork(if (hit) track?.coverUrl else artist?.coverUrl, Modifier.size(w * 0.72f),
+                if (hit) w * 0.055f else w * 0.36f)
+        }
+        Spacer(Modifier.height(w * 0.08f))
+        Text(page, color = Color.White.copy(alpha = 0.72f), fontSize = size(0.04f))
+        Text(title, color = Color.White, fontWeight = FontWeight.Black, fontSize = size(0.082f),
+            lineHeight = size(0.09f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(detail, color = Color.White, fontSize = size(0.046f), lineHeight = size(0.056f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.weight(1f))
+        val footer = when {
+            rhythm -> "${data.activeDays} дней с музыкой"
+            hit -> formatListening(track?.listenedMs ?: 0L)
+            else -> "№ 1  /  ${data.uniqueArtists}"
+        }
+        Text(footer, color = Color.White, fontSize = size(0.054f), fontWeight = FontWeight.Bold)
     }
 }
