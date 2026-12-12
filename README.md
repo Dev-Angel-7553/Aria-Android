@@ -10,6 +10,13 @@ An unofficial Yandex Music client for Android. It started as a way to get a prop
 
 **[Download the latest APK](https://github.com/Dev-Angel-7553/Aria-Android/releases/latest)** · Android 8.0+
 
+## New in 0.52
+
+- **Settings → Player** has an interactive controls preview, night mode and optional cover motion.
+- **Player → More → Moments** saves timestamps across tracks. Set points A and B at least a second apart to repeat a section while the player is open.
+- **Track customization** accepts a square video up to 32 MB and timed LRC files up to 256 KB for translations and backing vocals. Local copies and moments are removed on sign-out. Night mode and reduced motion use a still cover.
+- **Listening statistics** now lets you swipe through recap pages and export the selected story as a 1080 × 1920 PNG.
+
 ## Features
 
 - home with My Wave and the chart, collection, search, playlists, albums, artists
