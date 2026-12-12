@@ -71,7 +71,7 @@ fun MuzTheme(settings: AppSettings, content: @Composable () -> Unit) {
     val track = if (settings.trackColors) TrackColors.cover else null
     val dynamic = track == null && settings.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val fixedSeed = Color(accentColor(settings.accentStyle, settings.customAccent))
-    val seed by androidx.compose.animation.animateColorAsState(track ?: fixedSeed, androidx.compose.animation.core.tween(900), label = "track-seed")
+    val seed by androidx.compose.animation.animateColorAsState(track ?: fixedSeed, androidx.compose.animation.core.tween(if (settings.reduceMotion) 0 else 90000 / settings.animationSpeedPercent.coerceAtLeast(50)), label = "track-seed")
     var scheme = when {
         dynamic && dark -> dynamicDarkColorScheme(context)
         dynamic -> dynamicLightColorScheme(context)
@@ -133,7 +133,7 @@ fun MuzTheme(settings: AppSettings, content: @Composable () -> Unit) {
         LocalAppStyle provides settings.appStyle,
         LocalIconPack provides settings.iconPack,
         LocalHighContrast provides settings.highContrast,
-        LocalGlassLight provides rememberGlassLight(settings.appStyle == ru.muz.settings.AppStyle.GLASS),
+        LocalGlassLight provides rememberGlassLight(!settings.reduceMotion && !settings.highContrast && settings.appStyle == ru.muz.settings.AppStyle.GLASS),
         LocalGlassStrength provides settings.glassStrength / 100f,
         LocalSeekStyle provides settings.seekStyle,
         LocalPlayShape provides settings.playShape,

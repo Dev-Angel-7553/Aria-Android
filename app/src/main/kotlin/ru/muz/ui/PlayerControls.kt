@@ -79,13 +79,24 @@ internal fun PlayerPlayButton(state: PlayerState, onClick: () -> Unit, modifier:
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val motion = LocalPlayerTransitions.current && !LocalReduceMotion.current
+    val style = LocalAppStyle.current
     val playing = state.isPlaying || state.playWhenReady
     val scale by animateFloatAsState(
-        if (pressed && motion) 0.92f else 1f,
+        if (!pressed || !motion) 1f else when (style) {
+            ru.muz.settings.AppStyle.GLASS -> 0.96f
+            ru.muz.settings.AppStyle.MATERIAL_YOU -> 0.89f
+            ru.muz.settings.AppStyle.MINIMAL -> 0.98f
+            else -> 0.92f
+        },
         if (motion) PressSpring else tween(0), label = "play-press",
     )
     val radius by animateDpAsState(
-        if (playing) 20.dp else 32.dp,
+        when (style) {
+            ru.muz.settings.AppStyle.MATERIAL_YOU -> if (playing) 14.dp else 34.dp
+            ru.muz.settings.AppStyle.GLASS -> 34.dp
+            ru.muz.settings.AppStyle.MINIMAL -> 8.dp
+            else -> if (playing) 20.dp else 32.dp
+        },
         if (motion) spring(dampingRatio = 0.82f, stiffness = 400f) else tween(0), label = "play-radius",
     )
     val description = when { state.isBuffering -> "Загрузка"; playing -> "Пауза"; else -> "Играть" }

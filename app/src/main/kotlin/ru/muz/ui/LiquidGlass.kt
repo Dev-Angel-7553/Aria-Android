@@ -147,7 +147,7 @@ half4 main(float2 p) {
     float2 g = float2(sdf(p + float2(1.0, 0.0)) - sdf(p - float2(1.0, 0.0)), sdf(p + float2(0.0, 1.0)) - sdf(p - float2(0.0, 1.0)));
     float gl = length(g);
     float2 n = gl > 0.0001 ? g / gl : float2(0.0);
-    float amount = bend * k * k * k;
+    float amount = bend * k * k * (3.0 - 2.0 * k);
     float2 c = size * 0.5;
     float2 base = c + (p - n * amount - c) * zoom;
     float split = chroma * k * k;
@@ -176,7 +176,7 @@ internal fun Modifier.glass(
     val sdk = Build.VERSION.SDK_INT
     val live = backdrop != null && sdk >= Build.VERSION_CODES.S
     return this
-        .shadow(if (dark) 22.dp else 16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.28f))
+        .shadow(if (dark) 14.dp else 10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.28f))
         .onGloballyPositioned { coords ->
             anchor.coordinates = coords
             val position = coords.positionInRoot()
@@ -191,7 +191,7 @@ internal fun Modifier.glass(
             val radius = (corner?.toPx() ?: (minOf(size.width, size.height) / 2f)).coerceAtMost(minOf(size.width, size.height) / 2f)
             val layer = if (live) obtainGraphicsLayer() else null
             if (layer != null) {
-                val blur = (0.6f + 2.2f * strength).dp.toPx()
+                val blur = (1.2f + 3.8f * strength).dp.toPx()
                 val saturate = ColorMatrix().apply { setSaturation(1.35f) }
                 val blurred = RenderEffect.createColorFilterEffect(
                     ColorMatrixColorFilter(saturate),
@@ -201,10 +201,10 @@ internal fun Modifier.glass(
                     val shader = RuntimeShader(LENS)
                     shader.setFloatUniform("size", size.width, size.height)
                     shader.setFloatUniform("radius", radius)
-                    shader.setFloatUniform("band", (18f + 14f * strength).dp.toPx().coerceAtMost(minOf(size.width, size.height) / 2f))
-                    shader.setFloatUniform("bend", (12f + 18f * strength).dp.toPx())
-                    shader.setFloatUniform("chroma", (0.8f + 1.6f * strength).dp.toPx())
-                    shader.setFloatUniform("zoom", 0.965f - 0.02f * strength)
+                    shader.setFloatUniform("band", (9f + 9f * strength).dp.toPx().coerceAtMost(minOf(size.width, size.height) / 2f))
+                    shader.setFloatUniform("bend", (3f + 8f * strength).dp.toPx())
+                    shader.setFloatUniform("chroma", (0.18f + 0.65f * strength).dp.toPx())
+                    shader.setFloatUniform("zoom", 0.994f - 0.014f * strength)
                     RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"), blurred).asComposeRenderEffect()
                 } else {
                     RenderEffect.createChainEffect(
@@ -250,8 +250,10 @@ internal fun Modifier.glass(
                 val rim = Brush.linearGradient(
                     listOf(
                         Color.White.copy(alpha = if (dark) 0.55f else 0.85f),
-                        Color.White.copy(alpha = 0.06f),
-                        Color.White.copy(alpha = 0.03f),
+                        Color.White.copy(alpha = 0.12f),
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.04f),
+                        Color.White.copy(alpha = 0.18f + 0.16f * pressed),
                         Color.White.copy(alpha = if (dark) 0.30f else 0.5f),
                     ),
                     start = start,
@@ -261,7 +263,7 @@ internal fun Modifier.glass(
                     drawPath(
                         path,
                         Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent, Color.White.copy(alpha = 0.08f)), start = start, end = end),
-                        style = Stroke(8.dp.toPx()),
+                        style = Stroke((3f + 2f * strength).dp.toPx()),
                     )
                 }
                 drawPath(path, rim, style = Stroke((1.1f + 0.6f * pressed).dp.toPx()))

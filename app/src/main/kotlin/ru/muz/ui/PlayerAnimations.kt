@@ -1,6 +1,7 @@
 package ru.muz.ui
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.*
+import ru.muz.settings.AppStyle
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -14,11 +15,31 @@ import ru.muz.player.PlayerState
 
 @Composable
 internal fun playerTransitionDuration(baseMs: Int): Int =
-    if (LocalPlayerTransitions.current) animationDuration(baseMs) else 0
+    if (!LocalPlayerTransitions.current || LocalReduceMotion.current) 0 else animationDuration(
+        when (LocalAppStyle.current) {
+            AppStyle.GLASS -> baseMs * 6 / 5
+            AppStyle.MATERIAL_YOU -> baseMs * 4 / 5
+            AppStyle.MINIMAL -> baseMs / 2
+            AppStyle.CLASSIC -> baseMs
+        }
+    )
 
 @Composable
 internal fun <T> PlayerCrossfade(target: T, modifier: Modifier = Modifier, content: @Composable (T) -> Unit) {
-    Crossfade(target, modifier, tween(playerTransitionDuration(240)), label = "player-content", content = content)
+    val style = LocalAppStyle.current
+    val duration = playerTransitionDuration(240)
+    if (duration == 0 || style == AppStyle.MINIMAL || style == AppStyle.CLASSIC) {
+        Crossfade(target, modifier, tween(duration), label = "player-content", content = content)
+    } else {
+        AnimatedContent(target, modifier, transitionSpec = {
+            val enter = if (style == AppStyle.GLASS) {
+                scaleIn(tween(duration), initialScale = 1.045f)
+            } else {
+                slideInVertically(tween(duration)) { it / 10 }
+            }
+            ((enter + fadeIn(tween(duration))) togetherWith fadeOut(tween(duration / 2))).using(null)
+        }, label = "player-content") { content(it) }
+    }
 }
 
 @Composable
