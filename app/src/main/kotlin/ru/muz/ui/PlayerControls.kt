@@ -53,9 +53,10 @@ internal fun PlayerTransport(
     onRepeat: (() -> Unit)? = null,
     accented: Boolean = true,
 ) {
+    val design = LocalPlayerDesign.current
     Row(
-        Modifier.fillMaxWidth().height(92.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        Modifier.fillMaxWidth().height((design.playHeight + 24).dp),
+        horizontalArrangement = Arrangement.spacedBy(design.controlGap.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onShuffle != null) {
@@ -101,7 +102,7 @@ internal fun PlayerPlayButton(state: PlayerState, onClick: () -> Unit, modifier:
     )
     val description = when { state.isBuffering -> "Загрузка"; playing -> "Пауза"; else -> "Играть" }
     val shape = LocalPlayShape.current
-    val height = if (compact) 48.dp else 68.dp
+    val height = if (compact) 48.dp else LocalPlayerDesign.current.playHeight.dp
     val cookie = shape == ru.muz.settings.PlayShape.COOKIE
     val spin = if (cookie && playing && motion) {
         val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "cookie-spin")
@@ -156,5 +157,16 @@ private fun TransportAction(
     ) {
         Icon(icon, description, tint = if (active) PlayerAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = if (prominent) 0.95f else 0.65f),
             modifier = Modifier.size(if (prominent) 30.dp else 22.dp))
+    }
+}
+
+@Composable
+internal fun TransportLayout(timeline: @Composable () -> Unit, buttons: @Composable () -> Unit) {
+    if (LocalPlayerDesign.current.controlsFirst) {
+        buttons()
+        timeline()
+    } else {
+        timeline()
+        buttons()
     }
 }

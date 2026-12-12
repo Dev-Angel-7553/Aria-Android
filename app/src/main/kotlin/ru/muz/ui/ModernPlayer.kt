@@ -186,17 +186,24 @@ internal fun ModernLyricsDock(
     accentControls: Boolean = false,
     backdrop: GlassBackdrop? = null,
 ) {
-    val shape = RoundedCornerShape(32.dp)
+    val style = LocalAppStyle.current
+    val material = style == ru.muz.settings.AppStyle.MATERIAL_YOU
+    val minimal = style == ru.muz.settings.AppStyle.MINIMAL
+    val shape = RoundedCornerShape(if (minimal) 0.dp else if (material) 24.dp else 32.dp)
     val panel = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp)
         .then(
             if (backdrop != null) Modifier.glass(backdrop, shape, corner = 32.dp)
+            else if (minimal) Modifier.background(AppBackground)
+            else if (material) Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
             else Modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.22f))
                 .clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)),
         )
         .padding(horizontal = 14.dp, vertical = 8.dp)
     Column(panel) {
-        PlaybackTimeline(state, onSeek, remaining = true, label = label)
-        PlayerTransport(state, onPlayPause, onPrevious, onNext, onShuffle, onRepeat, accented = accentControls || !lyricsActive)
+        TransportLayout(
+            { PlaybackTimeline(state, onSeek, remaining = true, label = label) },
+            { PlayerTransport(state, onPlayPause, onPrevious, onNext, onShuffle, onRepeat, accented = accentControls || !lyricsActive) },
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             DockIcon(Icons.Rounded.Lyrics, "Текст", active = lyricsActive, onClick = onLyrics)
             DockIcon(Icons.Rounded.Image, "Обложка", active = !lyricsActive, onClick = onCover)

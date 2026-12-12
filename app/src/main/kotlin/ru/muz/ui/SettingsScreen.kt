@@ -467,7 +467,21 @@ private fun LazyListScope.librarySettings(settings: AppSettings, onChange: (AppS
 
 private fun LazyListScope.playerSettings(settings: AppSettings, onChange: (AppSettings) -> Unit) {
     item(key = "look") {
-        SettingsCard("Вид") {
+        SettingsCard("Конструктор плеера", introducedIn = 52) {
+            var playing by remember { mutableStateOf(false) }
+            var preview by remember { mutableStateOf(42000L) }
+            val demo = PlayerState(mediaId = "preview", durationMs = 180000L, positionMs = preview, playWhenReady = playing)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                TransportLayout(
+                    { PlaybackTimeline(demo, { preview = it }) },
+                    { PlayerTransport(demo, { playing = !playing }, { preview = 0L }, { preview = 150000L }, {}, {}) },
+                )
+            }
+            SettingSwitch("Кнопки над ползунком", null, settings.controlsFirst) { onChange(settings.copy(controlsFirst = it)) }
+            SettingSlider("Размер кнопки воспроизведения", settings.playHeight, 48..76, 4, { "$it dp" }) { onChange(settings.copy(playHeight = it)) }
+            SettingSlider("Отступ между кнопками", settings.controlGap, 0..10, 2, { "$it dp" }) { onChange(settings.copy(controlGap = it)) }
+            SettingSwitch("Движение обложки", "Медленное приближение во время воспроизведения", settings.driftArtwork) { onChange(settings.copy(driftArtwork = it)) }
+            SettingSwitch("Ночной плеер", "Чёрный фон, тёплый акцент и минимум движения", settings.nightPlayer) { onChange(settings.copy(nightPlayer = it)) }
             ChoiceRow(
                 "Расположение",
                 PlayerLayout.entries,
@@ -545,6 +559,11 @@ private fun LazyListScope.playerSettings(settings: AppSettings, onChange: (AppSe
                     playShape = defaults.playShape,
                     miniShowPrevious = defaults.miniShowPrevious,
                     playerLayout = defaults.playerLayout,
+                    controlsFirst = defaults.controlsFirst,
+                    playHeight = defaults.playHeight,
+                    controlGap = defaults.controlGap,
+                    nightPlayer = defaults.nightPlayer,
+                    driftArtwork = defaults.driftArtwork,
                     playerArtworkPercent = defaults.playerArtworkPercent,
                     fullPlayerSwipe = defaults.fullPlayerSwipe,
                     doubleTapLike = defaults.doubleTapLike,

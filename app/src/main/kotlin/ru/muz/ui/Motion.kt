@@ -42,6 +42,14 @@ internal fun revealOut(): ExitTransition {
 @Composable
 internal fun pageEnter(forward: Boolean): EnterTransition {
     if (LocalReduceMotion.current) return fadeIn(tween(1))
+    when (LocalAppStyle.current) {
+        ru.muz.settings.AppStyle.GLASS -> return fadeIn(tween(animationDuration(240))) +
+            androidx.compose.animation.scaleIn(tween(animationDuration(380), easing = EmphasizedEasing), initialScale = if (forward) 0.96f else 1.04f)
+        ru.muz.settings.AppStyle.MINIMAL -> return fadeIn(tween(animationDuration(110)))
+        ru.muz.settings.AppStyle.MATERIAL_YOU -> return fadeIn(tween(animationDuration(180))) +
+            androidx.compose.animation.slideInVertically(tween(animationDuration(320), easing = EmphasizedEasing)) { if (forward) it / 12 else -it / 12 }
+        else -> Unit
+    }
     val duration = animationDuration(300)
     return fadeIn(tween(duration / 2, delayMillis = duration / 6)) +
         slideInHorizontally(tween(duration, easing = EmphasizedEasing)) { width -> (if (forward) width else -width) / 6 }
@@ -50,6 +58,7 @@ internal fun pageEnter(forward: Boolean): EnterTransition {
 @Composable
 internal fun pageExit(forward: Boolean): ExitTransition {
     if (LocalReduceMotion.current) return fadeOut(tween(1))
+    if (LocalAppStyle.current != ru.muz.settings.AppStyle.CLASSIC) return fadeOut(tween(animationDuration(110)))
     val duration = animationDuration(220)
     return fadeOut(tween(duration / 2)) +
         slideOutHorizontally(tween(duration, easing = EmphasizedExit)) { width -> (if (forward) -width else width) / 10 }

@@ -39,6 +39,7 @@ val LocalAnimateArtwork = staticCompositionLocalOf { true }
 val LocalPlayerAccent = staticCompositionLocalOf<Color?> { null }
 val LocalOnPlayerAccent = staticCompositionLocalOf<Color?> { null }
 val LocalAnimationSpeed = staticCompositionLocalOf { 1f }
+internal val LocalPlayerDesign = staticCompositionLocalOf { AppSettings() }
 val LocalSeekStyle = staticCompositionLocalOf { ru.muz.settings.SeekStyle.LINE }
 val LocalAnimateLoading = staticCompositionLocalOf { true }
 val LocalPlayerTransitions = staticCompositionLocalOf { true }
@@ -135,6 +136,7 @@ fun MuzTheme(settings: AppSettings, content: @Composable () -> Unit) {
         LocalHighContrast provides settings.highContrast,
         LocalGlassLight provides rememberGlassLight(!settings.reduceMotion && !settings.highContrast && settings.appStyle == ru.muz.settings.AppStyle.GLASS),
         LocalGlassStrength provides settings.glassStrength / 100f,
+        LocalPlayerDesign provides settings,
         LocalSeekStyle provides settings.seekStyle,
         LocalPlayShape provides settings.playShape,
         LocalMiniPrevious provides settings.miniShowPrevious,

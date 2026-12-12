@@ -44,6 +44,11 @@ data class AppSettings(
     val preloadNextTracks: Boolean = true,
     val animateImageLoading: Boolean = true,
     val playerLayout: PlayerLayout = PlayerLayout.COVER_FIRST,
+    val controlsFirst: Boolean = false,
+    val playHeight: Int = 68,
+    val controlGap: Int = 6,
+    val nightPlayer: Boolean = false,
+    val driftArtwork: Boolean = false,
     val playerArtworkPercent: Int = 100,
     val fullPlayerSwipe: Boolean = true,
     val showLyricsByDefault: Boolean = false,
@@ -151,6 +156,11 @@ class AppPreferences(context: Context) {
             preloadNextTracks = prefs.getBoolean("preload_next", true),
             animateImageLoading = prefs.getBoolean("animate_image_loading", true),
             playerLayout = enumValue(prefs.getString("player_layout", null), PlayerLayout.COVER_FIRST),
+            controlsFirst = prefs.getBoolean("controls_first", false),
+            playHeight = prefs.getInt("play_height", 68).coerceIn(48, 76),
+            controlGap = prefs.getInt("control_gap", 6).coerceIn(0, 10),
+            nightPlayer = prefs.getBoolean("night_player", false),
+            driftArtwork = prefs.getBoolean("drift_artwork", false),
             playerArtworkPercent = prefs.getInt("player_artwork_size", 100).coerceIn(70, 110),
             fullPlayerSwipe = prefs.getBoolean("full_player_swipe", true),
             showLyricsByDefault = prefs.getBoolean("lyrics_default", false),
@@ -251,6 +261,11 @@ class AppPreferences(context: Context) {
             .putBoolean("preload_next", value.preloadNextTracks)
             .putBoolean("animate_image_loading", value.animateImageLoading)
             .putString("player_layout", value.playerLayout.name)
+            .putBoolean("controls_first", value.controlsFirst)
+            .putInt("play_height", value.playHeight)
+            .putInt("control_gap", value.controlGap)
+            .putBoolean("night_player", value.nightPlayer)
+            .putBoolean("drift_artwork", value.driftArtwork)
             .putInt("player_artwork_size", value.playerArtworkPercent)
             .putBoolean("full_player_swipe", value.fullPlayerSwipe)
             .putBoolean("lyrics_default", value.showLyricsByDefault)

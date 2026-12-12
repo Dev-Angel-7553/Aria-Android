@@ -3,6 +3,7 @@ package ru.muz.ui
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -174,7 +175,7 @@ internal fun FullPlayerScreen(
             if (!showLyrics) onToggleView()
         }
     }
-    val reduceMotion = LocalReduceMotion.current
+    val reduceMotion = LocalReduceMotion.current || settings.nightPlayer
     var showQueue by remember { mutableStateOf(false) }
     var playerDrag by remember(state.mediaId) { mutableFloatStateOf(0f) }
     val playerOffset by animateDpAsState(
@@ -243,22 +244,32 @@ internal fun FullPlayerScreen(
     var menuSpeed by remember { mutableStateOf(false) }
     var menuSound by remember { mutableStateOf(false) }
     val sleepLabel = rememberSleepLabel(tools.sleepEndsAt)
-    val glassStyle = LocalAppStyle.current == ru.muz.settings.AppStyle.GLASS
+    val glassStyle = !settings.nightPlayer && LocalAppStyle.current == ru.muz.settings.AppStyle.GLASS
     val playerGlass = rememberGlassBackdrop()
     val glassDock = if (glassStyle && modern) playerGlass else null
     var dockHeightPx by remember { mutableStateOf(0) }
     val dockHeight = with(androidx.compose.ui.platform.LocalDensity.current) { dockHeightPx.toDp() }
     val minimal = settings.appStyle == ru.muz.settings.AppStyle.MINIMAL
-    val oled = settings.themeMode == ru.muz.settings.ThemeMode.AMOLED
+    val oled = settings.nightPlayer || settings.themeMode == ru.muz.settings.ThemeMode.AMOLED
     val coverBackground = !LocalHighContrast.current && settings.coverColorBackground && !minimal && !oled
     val useCoverPalette = !minimal && settings.coverAccent && state.coverUrl != null && !LocalHighContrast.current
     val baseScheme = MaterialTheme.colorScheme
-    val playerScheme = remember(animatedTint, baseScheme, useCoverPalette) {
-        if (useCoverPalette) staticScheme(animatedTint.toArgb(), androidx.core.graphics.ColorUtils.calculateLuminance(baseScheme.background.toArgb()) < 0.5)
+    val playerScheme = remember(animatedTint, baseScheme, useCoverPalette, settings.nightPlayer, oled) {
+        if (settings.nightPlayer) return@remember androidx.compose.material3.darkColorScheme(
+            background = Color.Black, surface = Color.Black, primary = Color(0xFFFFBD88),
+            onPrimary = Color(0xFF371D09), surfaceContainerHigh = Color(0xFF141110),
+            surfaceContainerHighest = Color(0xFF1E1916),
+        )
+        if (useCoverPalette) {
+            val palette = staticScheme(animatedTint.toArgb(), androidx.core.graphics.ColorUtils.calculateLuminance(baseScheme.background.toArgb()) < 0.5)
+            if (oled) baseScheme.copy(primary = palette.primary, onPrimary = palette.onPrimary) else palette
+        }
         else baseScheme
     }
     MaterialTheme(colorScheme = playerScheme) {
     androidx.compose.runtime.CompositionLocalProvider(
+        LocalReduceMotion provides (LocalReduceMotion.current || settings.nightPlayer),
+        LocalPlayerTransitions provides (LocalPlayerTransitions.current && !settings.nightPlayer),
         LocalPlayerAccent provides if (useCoverPalette) playerScheme.primary else null,
         LocalOnPlayerAccent provides if (useCoverPalette) playerScheme.onPrimary else null,
     ) {
@@ -273,7 +284,7 @@ internal fun FullPlayerScreen(
             )
         }
         Column(
-            Modifier.fillMaxSize().then(if (coverBackground) Modifier else if (oled || minimal) Modifier.background(baseScheme.background) else backdrop).statusBarsPadding().navigationBarsPadding()
+            Modifier.fillMaxSize().then(if (coverBackground) Modifier else if (oled || minimal) Modifier.background(playerScheme.background) else backdrop).statusBarsPadding().navigationBarsPadding()
             .offset(x = playerOffset).graphicsLayer {
                 alpha = if (reduceMotion) 1f else 1f - (abs(playerDrag) / 900f).coerceIn(0f, 0.14f)
             }.then(playerSwipeModifier)
@@ -347,6 +358,15 @@ internal fun FullPlayerScreen(
                                     modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                                 )
                             }
+                            val details: @Composable () -> Unit = {
+                                PlayerDetails(
+                                    state, liked, onPlayPause, onPrevious, onNext, onSeek, like, onShuffle, onRepeat,
+                                    { showQueue = true }, transferBusy, transferMessage, onCopyTransferLog, onDownload, onDownloadCover, onOpenCover,
+                                    onShareLink, onShareFile, onArtist, onCopyArtist, playerTools, onQuote,
+                                    compact = true,
+                                )
+                            }
+                            if (settings.playerLayout == PlayerLayout.CONTROLS_FIRST) details()
                             PlayerArtwork(
                                 settingsSwipe = settings.fullPlayerSwipe,
                                 state = state, artworkPercent = settings.playerArtworkPercent,
@@ -361,12 +381,7 @@ internal fun FullPlayerScreen(
                                 }) else null,
                                 showHeart = settings.doubleTapAction == ru.muz.settings.DoubleTapAction.LIKE,
                             )
-                            PlayerDetails(
-                                state, liked, onPlayPause, onPrevious, onNext, onSeek, like, onShuffle, onRepeat,
-                                { showQueue = true }, transferBusy, transferMessage, onCopyTransferLog, onDownload, onDownloadCover, onOpenCover,
-                                onShareLink, onShareFile, onArtist, onCopyArtist, playerTools, onQuote,
-                                compact = true,
-                            )
+                            if (settings.playerLayout == PlayerLayout.COVER_FIRST) details()
                         }
                     }
                 }
@@ -910,6 +925,12 @@ private fun PlayerArtwork(
         ru.muz.settings.AppStyle.MINIMAL -> 6.dp
         else -> 26.dp
     }
+    val drift = LocalPlayerDesign.current.driftArtwork && state.isPlaying && !reduceMotion && LocalPlayerTransitions.current
+    val zoom = if (drift) {
+        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "artwork-drift")
+        transition.animateFloat(1f, 1.075f, androidx.compose.animation.core.infiniteRepeatable(
+            tween(animationDuration(9000)), androidx.compose.animation.core.RepeatMode.Reverse), label = "artwork-zoom")
+    } else null
     val corner = radius * LocalArtworkCornerScale.current * LocalCornerRadiusScale.current
     androidx.compose.foundation.layout.BoxWithConstraints(
         modifier.fillMaxWidth().offset(y = artworkOffset).graphicsLayer {
@@ -923,12 +944,17 @@ private fun PlayerArtwork(
         val side = if (maxHeight.value.isFinite() && maxHeight > 0.dp) minOf(wanted, maxHeight - 12.dp).coerceAtLeast(96.dp) else wanted
         PlayerCrossfade(state.coverUrl,
             Modifier.size(side).playerArtworkTransition(state.mediaId, state.coverUrl).then(doubleTap),
-        ) { url -> Artwork(url, Modifier.fillMaxSize().graphicsLayer {
+        ) { url -> Box(Modifier.fillMaxSize().graphicsLayer {
             scaleX = artworkScale; scaleY = artworkScale
             shadowElevation = 18.dp.toPx()
             shape = RoundedCornerShape(corner)
             clip = true
-        }, radius) }
+        }) {
+            Artwork(url, Modifier.fillMaxSize().graphicsLayer {
+                scaleX = zoom?.value ?: 1f
+                scaleY = scaleX
+            }, 0.dp)
+        } }
         if (heart.value in 0.001f..0.999f) {
             val k = heart.value
             androidx.compose.foundation.Canvas(Modifier.size(176.dp)) {
@@ -1007,8 +1033,10 @@ private fun PlayerDetails(
         }
         PlaybackErrorBanner(state.error)
         if (!compact) {
-            PlaybackTimeline(state, onSeek)
-            PlayerTransport(state, onPlayPause, onPrevious, onNext, onShuffle, onRepeat)
+            TransportLayout(
+                { PlaybackTimeline(state, onSeek) },
+                { PlayerTransport(state, onPlayPause, onPrevious, onNext, onShuffle, onRepeat) },
+            )
         }
         if (transferBusy) MuzWavyProgress(Modifier.fillMaxWidth().padding(top = 6.dp))
         if (transferMessage.isNotBlank()) {
