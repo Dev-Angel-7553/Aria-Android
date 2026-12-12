@@ -139,15 +139,25 @@ internal enum class QuoteMotion(val title: String, val icon: ImageVector) {
     FILL("Заливка по строкам", Icons.Rounded.FormatColorFill),
     HIGHLIGHT("Подсветка строк", Icons.Rounded.Lyrics),
     REVEAL("Появление строк", Icons.Rounded.AutoAwesome),
+    WORDS("По словам", Icons.Rounded.TextFields),
     STATIC("Без анимации", Icons.Rounded.Image),
 }
 
-internal data class LineFrame(val alpha: List<Float>, val fill: List<Float>?)
+internal data class LineFrame(val alpha: List<Float>, val fill: List<Float>?, val word: Pair<Int, IntRange>? = null)
 
 private fun quantize(value: Float, steps: Int = 32): Float = (value.coerceIn(0f, 1f) * steps).roundToInt() / steps.toFloat()
 
 internal fun lineFrame(motion: QuoteMotion, lines: List<LyricLine>, lyricMs: Long): LineFrame? = when (motion) {
     QuoteMotion.STATIC -> null
+    QuoteMotion.WORDS -> {
+        val index = lines.indexOfLast { it.startMs <= lyricMs }
+        val line = lines.getOrNull(index)
+        val range = line?.takeIf { lyricMs < it.endMs }?.let {
+            val cursor = (it.progressAt(lyricMs) * it.text.length).toInt()
+            Regex("""\S+""").findAll(it.text).firstOrNull { match -> match.range.last >= cursor }?.range
+        }
+        LineFrame(lines.indices.map { if (index == it) 1f else 0.42f }, null, range?.let { index to it })
+    }
     QuoteMotion.FILL -> LineFrame(List(lines.size) { 1f }, lines.map { quantize(it.progressAt(lyricMs)) })
     QuoteMotion.HIGHLIGHT -> {
         val active = lines.indexOfLast { it.startMs <= lyricMs }.coerceAtLeast(0)
@@ -782,6 +792,7 @@ private fun MusicOptions(
             when {
                 output == QuoteOutput.IMAGE && hasLink -> "Ссылка на трек уйдёт вместе с картинкой, если приложение её принимает"
                 output == QuoteOutput.IMAGE -> "Выберите видео, чтобы к карточке приложился кусок песни"
+                synced && motion == QuoteMotion.WORDS -> "Слова приподнимаются и подсвечиваются в такт"
                 synced && motion == QuoteMotion.FILL -> "Звучит ${QuoteClip.label(clip.startMs)}–${QuoteClip.label(clip.endMs)}, строки заливаются по мере пения"
                 synced && motion == QuoteMotion.HIGHLIGHT -> "Звучит ${QuoteClip.label(clip.startMs)}–${QuoteClip.label(clip.endMs)}, строки подсвечиваются в такт"
                 synced && motion == QuoteMotion.REVEAL -> "Звучит ${QuoteClip.label(clip.startMs)}–${QuoteClip.label(clip.endMs)}, строки появляются, когда их поют"
@@ -1091,8 +1102,15 @@ private fun FittedQuote(
             val alpha = frame?.alpha?.getOrNull(index) ?: 1f
             val tone = if (fill != null) dimInk else color
             pushStyle(androidx.compose.ui.text.SpanStyle(color = tone.copy(alpha = tone.alpha * alpha)))
+            val start = length
             append(line)
             pop()
+            frame?.word?.takeIf { it.first == index }?.second?.let { range ->
+                if (range.last < line.length) addStyle(androidx.compose.ui.text.SpanStyle(
+                    baselineShift = androidx.compose.ui.text.style.BaselineShift(0.13f),
+                    shadow = androidx.compose.ui.graphics.Shadow(color.copy(alpha = 0.65f), Offset.Zero, 12f),
+                ), start + range.first, start + range.last + 1)
+            }
             if (index < lines.lastIndex) append("\n")
         }
     }

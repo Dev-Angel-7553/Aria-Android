@@ -225,7 +225,10 @@ private fun FlowLine(
     settings: LyricsSettings,
     modifier: Modifier,
 ) {
-    val fade = ru.muz.ui.animationDuration(520)
+    val fade = ru.muz.ui.playerTransitionDuration(420)
+    val motion = !ru.muz.ui.LocalReduceMotion.current && ru.muz.ui.LocalPlayerTransitions.current
+    val contrast = ru.muz.ui.LocalHighContrast.current
+    val glass = ru.muz.ui.LocalAppStyle.current == ru.muz.settings.AppStyle.GLASS
     val alpha by animateFloatAsState(
         when {
             !synced -> 0.92f
@@ -243,16 +246,23 @@ private fun FlowLine(
         label = "flow-overlay",
     )
     val shownProgress = if (active) progress else 1f
-    val blurTarget = if (!canBlur || !synced || active) 0f else (kotlin.math.sqrt(abs(distance).coerceAtMost(6).toFloat()) * 1.85f).coerceAtMost(4.6f)
+    val blurTarget = if (!canBlur || !synced || active || contrast) 0f else (kotlin.math.sqrt(abs(distance).coerceAtMost(6).toFloat()) * 1.85f).coerceAtMost(4.6f)
     val blur by animateFloatAsState(
         blurTarget,
         tween(ru.muz.ui.animationDuration(820), easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)),
         label = "flow-blur",
     )
-    val scale by animateFloatAsState(if (active || !synced) 1f else 0.985f, tween(fade, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "flow-scale")
+    val scale by animateFloatAsState(if (active || !synced || !motion) 1f else 1f - settings.activeScale.coerceIn(0f, 0.08f), tween(fade, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "flow-scale")
     var layout by remember(line.text, settings.fontSize) { mutableStateOf<TextLayoutResult?>(null) }
     val base = MaterialTheme.colorScheme.onSurface
     val text = line.text
+    val pulse = motion && active && settings.karaokeFillStyle == KaraokeFillStyle.WORD_PULSE
+    val span = if (pulse) {
+        val cursor = (progress * text.length).toInt()
+        remember(text) { Regex("""\S+""").findAll(text).map { it.range }.toList() }.firstOrNull { it.last >= cursor }
+    } else null
+    val glow = !contrast && settings.karaokeFillStyle != KaraokeFillStyle.SOLID && settings.glowBlurDp > 0
+    val light = ru.muz.ui.PlayerAccent.copy(alpha = settings.glowAlpha.coerceIn(0f, 1f))
     Box(
         modifier
             .graphicsLayer {
@@ -268,7 +278,7 @@ private fun FlowLine(
         Text(
             text,
             modifier = Modifier.fillMaxWidth(),
-            color = base.copy(alpha = alpha),
+            color = base.copy(alpha = if (contrast) alpha.coerceAtLeast(0.75f) else alpha),
             fontSize = settings.fontSize,
             lineHeight = settings.lineHeight,
             fontWeight = FontWeight.Bold,
@@ -278,7 +288,16 @@ private fun FlowLine(
         if (overlay > 0.01f && shownProgress > 0f && text.isNotBlank()) {
             val soft = with(LocalDensity.current) { 18.dp.toPx() }
             Text(
-                text,
+                androidx.compose.ui.text.buildAnnotatedString {
+                    append(text)
+                    if (span != null) addStyle(androidx.compose.ui.text.SpanStyle(
+                        baselineShift = androidx.compose.ui.text.style.BaselineShift(0.10f)
+                    ), span.first, span.last + 1)
+                },
+                style = androidx.compose.material3.LocalTextStyle.current.copy(
+                    shadow = if (glow) androidx.compose.ui.graphics.Shadow(light, androidx.compose.ui.geometry.Offset.Zero,
+                        with(LocalDensity.current) { settings.glowBlurDp.dp.toPx() } * if (glass) 1.4f else 1f) else null
+                ),
                 modifier = Modifier.fillMaxWidth().clearAndSetSemantics { }.let {
                     if (settings.fillDirection == KaraokeDirection.VERTICAL) it.softRevealDown(shownProgress, soft) else it.softReveal(shownProgress, text, layout, soft)
                 },
