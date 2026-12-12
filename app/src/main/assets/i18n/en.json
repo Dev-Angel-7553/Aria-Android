@@ -1,5 +1,5 @@
 {
- "version": 13,
+ "version": 14,
  "code": "en",
  "name": "English",
  "strings": {
@@ -1145,6 +1145,30 @@
   "Применить профиль": "Apply profile",
   "Вкладки": "Tabs",
   "Загружаем коллекцию": "Loading collection",
-  "Загружаем коллекцию · {0}": "Loading collection · {0}"
+  "Загружаем коллекцию · {0}": "Loading collection · {0}",
+  "Конструктор плеера": "Player designer",
+  "Кнопки над ползунком": "Buttons above the timeline",
+  "Размер кнопки воспроизведения": "Play button size",
+  "Отступ между кнопками": "Button spacing",
+  "Движение обложки": "Cover motion",
+  "Медленное приближение во время воспроизведения": "Slow zoom during playback",
+  "Ночной плеер": "Night player",
+  "Чёрный фон, тёплый акцент и минимум движения": "Black background, warm accents and less motion",
+  "Моменты": "Moments",
+  "Сохранить · {0}": "Save · {0}",
+  "Повтор A–B работает, пока открыт плеер": "A–B repeats while the player is open",
+  "Удалить отметку": "Delete bookmark",
+  "Оформление трека": "Track customization",
+  "Видеообложка": "Video cover",
+  "Перевод LRC": "Translation (LRC)",
+  "Бэк-вокал LRC": "Backing vocals (LRC)",
+  "Квадратное видео до 32 МБ, текст с таймкодами до 256 КБ": "Square video up to 32 MB, timed lyrics up to 256 KB",
+  "По словам": "Word by word",
+  "Слова приподнимаются и подсвечиваются в такт": "Words rise and glow in time with the vocals",
+  "Отключить таймер сна": "Cancel sleep timer",
+  "Итоги": "Recap",
+  "Ритм": "Rhythm",
+  "В среднем за активный день": "Average per listening day",
+  "{0} дней с музыкой": "{0} days with music"
  }
 }
