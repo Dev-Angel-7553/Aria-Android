@@ -37,7 +37,8 @@ class PlaybackController(context: Context) {
     private val _queue = MutableStateFlow<List<YandexTrack>>(emptyList())
     val queue: StateFlow<List<YandexTrack>> = _queue
     private var controller: MediaController? = null
-    private var pendingQueue: Triple<List<YandexTrack>, Int, PlaySource>? = null
+    private data class PendingQueue(val tracks: List<YandexTrack>, val index: Int, val source: PlaySource, val offset: Long)
+    private var pendingQueue: PendingQueue? = null
     private var currentSource = PlaySource.other()
     private val _likeChanges = MutableSharedFlow<Pair<String, Boolean>>(extraBufferCapacity = 16)
     val likeChanges: SharedFlow<Pair<String, Boolean>> = _likeChanges
@@ -108,9 +109,9 @@ class PlaybackController(context: Context) {
                 publishQueue(connected)
                 publish(connected)
                 sendSleep(MediaExtras.SLEEP_QUERY)
-                pendingQueue?.also { (tracks, index, source) ->
+                pendingQueue?.also { (tracks, index, source, offset) ->
                     pendingQueue = null
-                    playQueue(tracks, index, source)
+                    playQueue(tracks, index, source, offset)
                 }
                 positionJob = scope.launch {
                     while (isActive) {
@@ -126,22 +127,23 @@ class PlaybackController(context: Context) {
         playQueue(listOf(track), 0)
     }
 
-    fun playQueue(tracks: List<YandexTrack>, startIndex: Int, source: PlaySource = PlaySource.other()) {
+    fun playQueue(tracks: List<YandexTrack>, startIndex: Int, source: PlaySource = PlaySource.other(), offset: Long = 0L) {
         if (tracks.isEmpty()) return
         playbackError = ""
         currentSource = source
         val activeController = controller
         if (activeController == null) {
-            pendingQueue = Triple(tracks, startIndex.coerceIn(tracks.indices), source)
+            pendingQueue = PendingQueue(tracks, startIndex.coerceIn(tracks.indices), source, offset)
             return
         }
         val items = tracks.map(::mediaItem)
-        activeController.setMediaItems(items, startIndex.coerceIn(items.indices), 0L)
+        activeController.setMediaItems(items, startIndex.coerceIn(items.indices), offset.coerceAtLeast(0))
         activeController.prepare()
         activeController.play()
         val track = tracks[startIndex.coerceIn(tracks.indices)]
         _state.value = PlayerState(
             mediaId = track.id,
+            positionMs = offset.coerceAtLeast(0),
             title = track.title,
             artist = track.artist,
             coverUrl = track.coverUrl,
@@ -217,6 +219,12 @@ class PlaybackController(context: Context) {
     }
     fun skipNext() { controller?.seekToNextMediaItem() }
     fun skipPrevious() { controller?.seekToPreviousMediaItem() }
+    fun seekInQueue(index: Int, ms: Long) {
+        controller?.takeIf { index in 0 until it.mediaItemCount }?.let {
+            it.seekTo(index, ms.coerceAtLeast(0))
+            it.play()
+        }
+    }
     fun skipTo(index: Int) {
         controller?.takeIf { index in 0 until it.mediaItemCount }?.seekToDefaultPosition(index)
     }

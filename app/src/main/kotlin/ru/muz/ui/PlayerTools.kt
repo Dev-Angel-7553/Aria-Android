@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertLink
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Equalizer
@@ -59,6 +60,7 @@ internal data class PlayerTools(
     val trackLink: String? = null,
     val resolveAudio: (suspend () -> Result<String>)? = null,
     val onTrackWave: () -> Unit = {},
+    val onMoments: () -> Unit = {},
     val onDislike: () -> Unit = {},
     val privateSession: Boolean = false,
     val onPrivate: (Boolean) -> Unit = {},
@@ -80,6 +82,7 @@ internal fun PlayerAction.title(): String = when (this) {
     PlayerAction.COPY_ARTIST -> "Копировать исполнителей"
     PlayerAction.TRACK_WAVE -> "Волна по треку"
     PlayerAction.DISLIKE -> "Не рекомендовать"
+    PlayerAction.MOMENTS -> "Моменты"
     PlayerAction.PRIVATE -> "Приватный режим"
 }
 
@@ -97,6 +100,7 @@ internal fun PlayerAction.icon(): ImageVector = when (this) {
     PlayerAction.COPY_ARTIST -> Icons.Rounded.ContentCopy
     PlayerAction.TRACK_WAVE -> Icons.Rounded.GraphicEq
     PlayerAction.DISLIKE -> Icons.Rounded.Block
+    PlayerAction.MOMENTS -> Icons.Rounded.Bookmark
     PlayerAction.PRIVATE -> Icons.Rounded.VisibilityOff
 }
 

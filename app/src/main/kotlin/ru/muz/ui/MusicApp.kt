@@ -586,6 +586,7 @@ fun MusicApp(
         index: Int,
         source: PlaySource,
         isWave: Boolean,
+        offset: Long = 0L,
     ) {
         if (tracks.isEmpty()) return
         val chosen = tracks.getOrNull(index)
@@ -599,6 +600,7 @@ fun MusicApp(
             list.map(::playable),
             start,
             source,
+            offset,
         )
         showLyrics = settings.showLyricsByDefault
         if (settings.openPlayerOnTrack) showPlayer = true
@@ -1516,6 +1518,15 @@ fun MusicApp(
                             }
                         },
                         onQueueTrack = playback::skipTo,
+                        momentTrack = currentTrack,
+                        playMoment = { mark ->
+                            if (mark.track.id == player.mediaId) playback.seekTo(mark.ms)
+                            else {
+                                val index = queue.indexOfFirst { it.id == mark.track.id }
+                                if (index >= 0) playback.seekInQueue(index, mark.ms)
+                                else playTracksNow(listOf(mark.track), 0, PlaySource.other(), false, mark.ms)
+                            }
+                        },
                         onDownload = { downloadTrack(currentTrack, false) },
                         onShareLink = { currentTrack?.let { TrackTransfer.shareLink(context, it) } },
                         onShareFile = { downloadTrack(currentTrack, true) },

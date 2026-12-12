@@ -61,6 +61,7 @@ internal object AccountWipe {
         withContext(Dispatchers.IO) {
             step { LibrarySnapshotStore(app).clear() }
             step { ResumeStore(app).clear() }
+            step { check(app.getSharedPreferences("aria_moments", Context.MODE_PRIVATE).edit().clear().commit()) }
             step { AudioCache.wipe(app) }
             step { File(app.cacheDir, "lyrics").deleteRecursively() }
             step { File(app.cacheDir, "shared_music").deleteRecursively() }

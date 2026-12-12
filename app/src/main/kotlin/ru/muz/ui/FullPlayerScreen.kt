@@ -130,6 +130,8 @@ internal fun FullPlayerScreen(
     transferMessage: String,
     onCopyTransferLog: () -> Unit = {},
     onQueueTrack: (Int) -> Unit,
+    momentTrack: YandexClient.Track?,
+    playMoment: (Moment) -> Unit,
     onDownload: () -> Unit,
     onDownloadCover: () -> Unit,
     onOpenCover: () -> Unit,
@@ -140,6 +142,22 @@ internal fun FullPlayerScreen(
     tools: PlayerTools = PlayerTools(),
 ) {
     val position by rememberPlaybackPosition(state)
+    var moments by remember { mutableStateOf(false) }
+    var loop by remember(state.mediaId) { mutableStateOf<Pair<Long, Long?>?>(null) }
+    val playerTools = tools.copy(onMoments = { moments = true })
+    val end = loop?.second
+    if (end != null && state.isPlaying) {
+        LaunchedEffect(end, state.mediaId, loop?.first) {
+            androidx.compose.runtime.snapshotFlow { position >= end }.collect { reached ->
+                if (reached) loop?.first?.let(onSeek)
+            }
+        }
+    }
+    if (moments) MomentsSheet(momentTrack, { position }, loop, { loop = it }, {
+        loop = null
+        moments = false
+        playMoment(it)
+    }) { moments = false }
     var quoteStart by remember(state.mediaId) { mutableStateOf<Int?>(null) }
     var pendingQuote by remember(state.mediaId) { mutableStateOf(false) }
     LaunchedEffect(pendingQuote, lyrics) {
@@ -346,7 +364,7 @@ internal fun FullPlayerScreen(
                             PlayerDetails(
                                 state, liked, onPlayPause, onPrevious, onNext, onSeek, like, onShuffle, onRepeat,
                                 { showQueue = true }, transferBusy, transferMessage, onCopyTransferLog, onDownload, onDownloadCover, onOpenCover,
-                                onShareLink, onShareFile, onArtist, onCopyArtist, tools, onQuote,
+                                onShareLink, onShareFile, onArtist, onCopyArtist, playerTools, onQuote,
                                 compact = true,
                             )
                         }
@@ -384,7 +402,7 @@ internal fun FullPlayerScreen(
                                 onShareFile = onShareFile,
                                 onArtist = onArtist,
                                 onCopyArtist = onCopyArtist,
-                                tools = tools,
+                                tools = playerTools,
                                 onQuote = onQuote,
                                 artworkPercent = settings.playerArtworkPercent,
                                 layout = settings.playerLayout,
@@ -441,6 +459,7 @@ internal fun FullPlayerScreen(
         AriaSheet(onDismissRequest = { lyricsMenu = false }) {
           Column(Modifier.verticalScroll(rememberScrollState())) {
             PlayerSheetAction(Icons.Rounded.Image, "Обложка и управление") { lyricsMenu = false; onToggleView() }
+            PlayerSheetAction(PlayerAction.MOMENTS.icon(), "Моменты") { lyricsMenu = false; moments = true }
             PlayerSheetAction(Icons.Rounded.QueueMusic, "Очередь") { lyricsMenu = false; showQueue = true }
             PlayerSheetAction(Icons.Rounded.FormatQuote, "Карточка с цитатой") { lyricsMenu = false; onQuote() }
             PlayerSheetAction(Icons.Rounded.Bedtime, if (sleepLabel != null) "Таймер сна: $sleepLabel" else "Таймер сна") { lyricsMenu = false; menuSleep = true }
@@ -1025,6 +1044,7 @@ private fun PlayerDetails(
                 PlayerAction.COPY_ARTIST -> onCopyArtist()
                 PlayerAction.TRACK_WAVE -> tools.onTrackWave()
                 PlayerAction.DISLIKE -> tools.onDislike()
+                PlayerAction.MOMENTS -> tools.onMoments()
                 PlayerAction.PRIVATE -> tools.onPrivate(!tools.privateSession)
             }
         }

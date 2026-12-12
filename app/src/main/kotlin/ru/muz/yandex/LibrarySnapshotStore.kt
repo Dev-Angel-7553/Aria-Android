@@ -135,10 +135,11 @@ private fun <T> List<T>.asJsonArray(transform: (T) -> JsonObject): JsonArray = b
     this@asJsonArray.forEach { add(transform(it)) }
 }
 
-private fun YandexClient.Track.toJson() = buildJsonObject {
+internal fun YandexClient.Track.toJson() = buildJsonObject {
     put("id", id); put("albumId", albumId); put("title", title); put("artist", artist)
     put("album", album); put("durationMs", durationMs); put("coverUrl", coverUrl?.let(::JsonPrimitive) ?: JsonNull)
-    put("addedAtMs", addedAtMs)
+    put("addedAtMs", addedAtMs); put("ugc", ugc)
+    if (loudness.isFinite()) put("loudness", loudness)
     put("artists", ru.muz.player.ArtistMetadata.encode(artists))
     put("explicit", explicit); put("lyricsAvailable", lyricsAvailable); put("artistId", artistId)
 }
@@ -154,7 +155,7 @@ private fun YandexClient.Playlist.toJson() = buildJsonObject {
     put("trackCount", trackCount); put("source", source)
 }
 
-private fun JsonObject.toTrack(): YandexClient.Track? {
+internal fun JsonObject.toTrack(): YandexClient.Track? {
     val id = string("id")
     if (id.isBlank()) return null
     return YandexClient.Track(
@@ -162,7 +163,8 @@ private fun JsonObject.toTrack(): YandexClient.Track? {
         album = string("album"), durationMs = long("durationMs"), coverUrl = nullableString("coverUrl"),
         explicit = boolean("explicit"), lyricsAvailable = boolean("lyricsAvailable"), artistId = string("artistId"),
         artists = ru.muz.player.ArtistMetadata.decode(string("artists")),
-        addedAtMs = long("addedAtMs"),
+        addedAtMs = long("addedAtMs"), ugc = boolean("ugc"),
+        loudness = this["loudness"]?.jsonPrimitive?.content?.toFloatOrNull() ?: Float.NaN,
     )
 }
 
