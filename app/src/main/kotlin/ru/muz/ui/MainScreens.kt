@@ -184,7 +184,7 @@ internal fun MainShell(
             }
         },
         bottomBar = {
-            Column(if (navStyle == ru.muz.settings.NavStyle.BOTTOM) Modifier else Modifier.navigationBarsPadding()) {
+            Column(Modifier.glassBarShade(glass).then(if (navStyle == ru.muz.settings.NavStyle.BOTTOM) Modifier else Modifier.navigationBarsPadding())) {
                 PlaybackErrorBanner(player.error)
                 AnimatedVisibility(player.title.isNotBlank() && MiniPlayerState.hiddenId != player.mediaId, enter = barEnter(), exit = barExit()) {
                     CompactPlayer(
@@ -200,7 +200,7 @@ internal fun MainShell(
         },
     ) { padding ->
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().glassSource(if (glass) backdrop else null)) {
-        if (glass) MovingCoverBackground(Accent, strength = 0.55f)
+        if (glass) MovingCoverBackground(Accent, strength = 0.31f, playing = player.isPlaying)
         val enterMs = animationDuration(240)
         val exitMs = animationDuration(150)
         androidx.compose.animation.AnimatedContent(

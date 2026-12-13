@@ -23,15 +23,15 @@ private val LocalPlayerVisibilityScope = staticCompositionLocalOf<AnimatedVisibi
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun PlayerScene(expanded: Boolean, content: @Composable (Boolean) -> Unit) {
-    val duration = playerTransitionDuration(480)
+    val duration = playerTransitionDuration(340)
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         val shared = this
         AnimatedContent(
             targetState = expanded,
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                fadeIn(tween(duration, easing = FastOutSlowInEasing)) togetherWith
-                    fadeOut(tween(duration / 2))
+                fadeIn(tween(duration * 2 / 3, delayMillis = duration / 3, easing = FastOutSlowInEasing)) togetherWith
+                    fadeOut(tween(duration / 3))
             },
             label = "player-scene",
         ) { visible ->
@@ -51,7 +51,7 @@ internal fun Modifier.playerArtworkTransition(mediaId: String, coverUrl: String?
     if (!LocalPlayerTransitions.current || LocalReduceMotion.current || mediaId.isBlank() || coverUrl.isNullOrBlank()) return this
     val loader = coil.Coil.imageLoader(androidx.compose.ui.platform.LocalContext.current)
     if (loader.memoryCache?.get(coil.memory.MemoryCache.Key(coverUrl)) == null) return this
-    val duration = playerTransitionDuration(480)
+    val duration = playerTransitionDuration(340)
     return with(shared) {
         sharedElement(
             rememberSharedContentState("player-artwork:$mediaId"),
@@ -59,4 +59,13 @@ internal fun Modifier.playerArtworkTransition(mediaId: String, coverUrl: String?
             boundsTransform = { _, _ -> tween(duration, easing = FastOutSlowInEasing) },
         )
     }
+}
+
+@Composable
+internal fun PlayerPage(lyrics: Boolean, modifier: Modifier, content: @Composable (Boolean) -> Unit) {
+    val duration = playerTransitionDuration(210)
+    AnimatedContent(lyrics, modifier, transitionSpec = {
+        val exit = duration / 3
+        (fadeIn(tween(duration - exit, delayMillis = exit)) togetherWith fadeOut(tween(exit))).using(null)
+    }, label = "cover-lyrics") { content(it) }
 }

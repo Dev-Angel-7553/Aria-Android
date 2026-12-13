@@ -262,6 +262,10 @@ internal fun FullPlayerScreen(
     val dockHeight = with(androidx.compose.ui.platform.LocalDensity.current) { dockHeightPx.toDp() }
     val minimal = settings.appStyle == ru.muz.settings.AppStyle.MINIMAL
     val oled = settings.nightPlayer || settings.themeMode == ru.muz.settings.ThemeMode.AMOLED
+    val lyricsInset by animateDpAsState(
+        if (showLyrics && dockVisible) dockHeight else 0.dp,
+        tween(playerTransitionDuration(250)), label = "lyrics-dock-space",
+    )
     val coverBackground = !LocalHighContrast.current && settings.coverColorBackground && !minimal && !oled
     val useCoverPalette = !minimal && settings.coverAccent && state.coverUrl != null && !LocalHighContrast.current
     val baseScheme = MaterialTheme.colorScheme
@@ -286,17 +290,19 @@ internal fun FullPlayerScreen(
         LocalOnPlayerAccent provides if (useCoverPalette) playerScheme.onPrimary else null,
     ) {
       Box(Modifier.fillMaxSize()) {
-      Box(Modifier.fillMaxSize().glassSource(glassDock)) {
+      Box(Modifier.fillMaxSize().glassSource(glassDock)
+          .then(if (coverBackground) Modifier else if (oled || minimal) Modifier.background(playerScheme.background) else backdrop)) {
         if (coverBackground) {
             MovingCoverBackground(
                 animatedTint,
                 playing = state.isPlaying,
-                strength = when { glassStyle -> 0.92f; settings.appStyle == ru.muz.settings.AppStyle.MATERIAL_YOU -> 0.42f; else -> 0.62f },
+                strength = when { glassStyle -> 0.72f; settings.appStyle == ru.muz.settings.AppStyle.MATERIAL_YOU -> 0.42f; else -> 0.62f },
                 pulse = if (settings.pulseBackground && state.isPlaying) settings.pulseStrength / 100f else 0f,
             )
         }
+      }
         Column(
-            Modifier.fillMaxSize().then(if (coverBackground) Modifier else if (oled || minimal) Modifier.background(playerScheme.background) else backdrop).statusBarsPadding().navigationBarsPadding()
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
             .offset(x = playerOffset).graphicsLayer {
                 alpha = if (reduceMotion) 1f else 1f - (abs(dragDp) / 620f).coerceIn(0f, 0.14f)
             }.then(playerSwipeModifier)
@@ -358,13 +364,13 @@ internal fun FullPlayerScreen(
                         onCancelSleep = { tools.onSleep(0) },
                     )
                 }
-                PlayerCrossfade(showLyrics, Modifier.weight(1f)) { lyricsVisible ->
+                PlayerPage(showLyrics, Modifier.weight(1f)) { lyricsVisible ->
                     if (lyricsVisible) {
                         Column(Modifier.fillMaxSize()) {
                             androidx.compose.animation.AnimatedVisibility(dockVisible, enter = revealIn(), exit = revealOut()) {
                                 LyricsTrackStrip(state, liked, onCover = onToggleView, onArtist = onArtist, onLike = like)
                             }
-                            lyricsPages(Modifier.weight(1f).fillMaxWidth())
+                            lyricsPages(Modifier.weight(1f).fillMaxWidth().padding(bottom = lyricsInset))
                         }
                     } else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = dockHeight + 8.dp)) {
                         val scrollable = maxHeight < 360.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
@@ -410,7 +416,7 @@ internal fun FullPlayerScreen(
                 }
             } else {
                 PlayerHeader(showLyrics, state, onBack, onToggleView, onArtist, sleepLabel) { tools.onSleep(0) }
-                PlayerCrossfade(showLyrics, Modifier.weight(1f)) { lyricsVisible ->
+                PlayerPage(showLyrics, Modifier.weight(1f)) { lyricsVisible ->
                     Column(Modifier.fillMaxSize()) {
                         if (lyricsVisible) {
                             lyricsPages(Modifier.weight(1f).fillMaxWidth())
@@ -456,7 +462,6 @@ internal fun FullPlayerScreen(
                 }
             }
         }
-      }
         if (modern) {
             DockOverlay(
                 visible = !showLyrics || dockVisible,

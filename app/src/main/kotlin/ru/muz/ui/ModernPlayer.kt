@@ -65,7 +65,7 @@ internal fun MovingCoverBackground(tint: Color, strength: Float, modifier: Modif
     val hsl = ColorMath.hsl(argb)
     val second = Color(ColorMath.fromHsl(hsl[0] + 32f, (hsl[1] * 0.9f).coerceIn(0f, 1f), (hsl[2] * 0.72f).coerceIn(0.08f, 0.9f)))
     val third = Color(ColorMath.fromHsl(hsl[0] - 24f, (hsl[1] * 0.75f).coerceIn(0f, 1f), (hsl[2] * 1.05f).coerceIn(0.1f, 0.9f)))
-    val ground = Color(ColorMath.blend(base.toArgb(), argb, if (dark) 0.34f * strength else 0.22f * strength))
+    val ground = Color(ColorMath.blend(base.toArgb(), argb, if (dark) 0.24f * strength else 0.17f * strength))
     val reduce = LocalReduceMotion.current
     val phase = androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     androidx.compose.runtime.LaunchedEffect(reduce, playing) {
@@ -146,7 +146,7 @@ internal fun LyricsTrackStrip(
     ) {
         PlayerCrossfade(
             state.coverUrl,
-            Modifier.size(52.dp).playerArtworkTransition(state.mediaId, state.coverUrl).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = tr("Обложка"), onClick = onCover),
+            Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = tr("Обложка"), onClick = onCover),
         ) { url -> Artwork(url, Modifier.fillMaxSize(), 10.dp) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             androidx.compose.material3.Text(state.title, modifier = Modifier.trackMarquee(), fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

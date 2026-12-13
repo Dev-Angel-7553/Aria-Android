@@ -140,7 +140,7 @@ internal fun AriaTabBar(
     val glassShape = RoundedCornerShape(50)
     val outer = if (glass) {
         Modifier.then(if (insets) Modifier.navigationBarsPadding() else Modifier)
-            .padding(start = 18.dp, end = 18.dp, bottom = 10.dp, top = 4.dp)
+            .padding(start = 14.dp, end = 14.dp, bottom = 8.dp, top = 2.dp)
             .fillMaxWidth().height(barHeight)
             .graphicsLayer {
                 val k = 1f + 0.025f * press
@@ -312,7 +312,7 @@ private fun TabItem(item: MainTab, active: Boolean, label: Boolean, glass: Boole
             active && style == AppStyle.MATERIAL_YOU -> scheme.onPrimaryContainer
             active && style == AppStyle.CLASSIC -> scheme.onSecondaryContainer
             active -> scheme.onSurface
-            else -> scheme.onSurface.copy(alpha = if (glass) 0.78f else 0.62f)
+            else -> scheme.onSurface.copy(alpha = if (glass) 0.91f else 0.62f)
         },
         tween(animationDuration(200)),
         label = "tab-tint",

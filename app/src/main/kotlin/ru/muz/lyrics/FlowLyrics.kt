@@ -99,6 +99,7 @@ internal fun FlowLyricsScreen(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val anchor = maxHeight * settings.anchorFraction
         LaunchedEffect(lyrics, active, following, settings.autoScroll, discontinuity) {
+            if (!following) elapsed = 10_000f
             if (!lyrics.synced || !following || !settings.autoScroll || active < 0) return@LaunchedEffect
             withFrameMillis { }
             val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == active }
@@ -232,9 +233,9 @@ private fun FlowLine(
     val alpha by animateFloatAsState(
         when {
             !synced -> 0.92f
-            active && settings.karaokeFill -> settings.activeUnsungAlpha * 0.62f
+            active && settings.karaokeFill -> settings.activeUnsungAlpha
             active -> 1f
-            sung -> settings.inactiveAlpha * 0.8f
+            sung -> settings.inactiveAlpha * 0.9f
             else -> settings.inactiveAlpha
         },
         tween(fade, easing = androidx.compose.animation.core.FastOutSlowInEasing),
@@ -246,10 +247,10 @@ private fun FlowLine(
         label = "flow-overlay",
     )
     val shownProgress = if (active) progress else 1f
-    val blurTarget = if (!canBlur || !synced || active || contrast) 0f else (kotlin.math.sqrt(abs(distance).coerceAtMost(6).toFloat()) * 1.85f).coerceAtMost(4.6f)
+    val blurTarget = if (abs(distance) <= 1 || !canBlur || !synced || active || contrast) 0f else (kotlin.math.sqrt(abs(distance).coerceAtMost(6).toFloat()) * 1.1f).coerceAtMost(2.6f)
     val blur by animateFloatAsState(
         blurTarget,
-        tween(ru.muz.ui.animationDuration(820), easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)),
+        tween(ru.muz.ui.animationDuration(360), easing = androidx.compose.animation.core.CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)),
         label = "flow-blur",
     )
     val scale by animateFloatAsState(if (active || !synced || !motion) 1f else 1f - settings.activeScale.coerceIn(0f, 0.08f), tween(fade, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "flow-scale")

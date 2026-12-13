@@ -28,13 +28,13 @@ internal fun GlassScaffold(
         topBar = { CompositionLocalProvider(LocalGlassBackdrop provides active) { topBar() } },
         bottomBar = {
             CompositionLocalProvider(LocalGlassBackdrop provides active) {
-                Box(Modifier.navigationBarsPadding()) { bottomBar() }
+                Box(Modifier.glassBarShade(glass).navigationBarsPadding()) { bottomBar() }
             }
         },
     ) { padding ->
         CompositionLocalProvider(LocalGlassBackdrop provides null) {
             Box(Modifier.fillMaxSize().glassSource(active)) {
-                if (glass) MovingCoverBackground(Accent, strength = 0.55f)
+                if (glass) MovingCoverBackground(Accent, strength = 0.28f, playing = false)
                 content(padding)
             }
         }

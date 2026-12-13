@@ -191,8 +191,8 @@ internal fun Modifier.glass(
             val radius = (corner?.toPx() ?: (minOf(size.width, size.height) / 2f)).coerceAtMost(minOf(size.width, size.height) / 2f)
             val layer = if (live) obtainGraphicsLayer() else null
             if (layer != null) {
-                val blur = (1.2f + 3.8f * strength).dp.toPx()
-                val saturate = ColorMatrix().apply { setSaturation(1.35f) }
+                val blur = (6f + 9f * strength).dp.toPx()
+                val saturate = ColorMatrix().apply { setSaturation(1.12f) }
                 val blurred = RenderEffect.createColorFilterEffect(
                     ColorMatrixColorFilter(saturate),
                     RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP),
@@ -226,7 +226,7 @@ internal fun Modifier.glass(
                         val dy = -origin.y
                         layer.record { translate(dx, dy) { drawLayer(backdrop.layer) } }
                         drawLayer(layer)
-                        drawRect(tint.copy(alpha = (if (dark) 0.05f else 0.09f) + 0.10f * strength + 0.06f * pressed))
+                        drawRect(tint.copy(alpha = (if (dark) 0.32f else 0.40f) + 0.20f * strength + 0.06f * pressed))
                     } else {
                         drawRect(tint.copy(alpha = 0.93f))
                     }
@@ -271,4 +271,22 @@ internal fun Modifier.glass(
                 drawContent()
             }
         }
+}
+
+@Composable
+internal fun Modifier.glassBarShade(enabled: Boolean): Modifier {
+    if (!enabled) return this
+    val base = AppBackground
+    return drawWithCache {
+        val fade = 32.dp.toPx()
+        val shade = Brush.verticalGradient(
+            0f to base.copy(alpha = 0f),
+            (fade / (size.height + fade)) to base.copy(alpha = 0.82f),
+            1f to base, startY = -fade, endY = size.height,
+        )
+        onDrawBehind {
+            if (size.height > 0) drawRect(shade, Offset(0f, -fade),
+                androidx.compose.ui.geometry.Size(size.width, size.height + fade))
+        }
+    }
 }
