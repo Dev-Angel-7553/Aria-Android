@@ -167,7 +167,7 @@ fun MusicApp(
     var ariaWaveTracks by remember { mutableStateOf<List<YandexClient.Track>>(emptyList()) }
     var ariaWaveLoading by remember { mutableStateOf(false) }
     var ariaWaveReady by remember { mutableStateOf(false) }
-    var previousAriaWave by remember { mutableStateOf(emptySet<String>()) }
+    val waveHistory = remember(context) { context.getSharedPreferences("aria_wave_history", android.content.Context.MODE_PRIVATE) }
     var actionPlaylist by remember { mutableStateOf<YandexClient.Playlist?>(null) }
     var artistLoading by remember { mutableStateOf(false) }
     var waveSession by remember { mutableStateOf(false) }
@@ -632,28 +632,34 @@ fun MusicApp(
     }
 
 
+    val visibleWave = remember(ariaWaveTracks, settings.hideExplicit) {
+        if (settings.hideExplicit) ariaWaveTracks.filterNot { it.explicit } else ariaWaveTracks
+    }
+
     fun buildAriaWave(mode: AriaWaveMode) {
         if (ariaWaveLoading) return
+        val oldMode = ariaWaveMode
         ariaWaveMode = mode
         ariaWaveLoading = true
         val accountUid = account?.uid
         val favorites = liked
         val libraryPlaylists = playlists
         val restricted = !online || account?.hasPlus == false
-        val lastMix = previousAriaWave
+        val historyKey = "$accountUid/${mode.name}"
         val hideExplicit = settings.hideExplicit
         scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
                     val saved = AudioCache.savedTrackIds(context)
                     val available = if (restricted) AudioCache.cachedTrackIds(context) else saved
-                    val libraryTracks = libraryPlaylists.take(12).flatMap { playlist ->
-                        playlist.tracks.ifEmpty { librarySnapshotStore.readPlaylist(playlist.id) }
-                    }
+                    val libraryTracks = libraryPlaylists.filter { it.tracks.isNotEmpty() }.flatMap { it.tracks } +
+                        libraryPlaylists.filter { it.tracks.isEmpty() }.shuffled().take(12).flatMap { playlist ->
+                            librarySnapshotStore.readPlaylist(playlist.id)
+                        }
                     makeAriaWave(
                         tracks = favorites + libraryTracks,
                         recent = listeningStats.recentlyPlayedTrackIds(7),
-                        previous = lastMix,
+                        previous = waveHistory.getStringSet(historyKey, emptySet()).orEmpty().toSet(),
                         saved = saved,
                         available = if (restricted) available else null,
                         hideExplicit = hideExplicit,
@@ -661,13 +667,17 @@ fun MusicApp(
                     )
                 }
                 if (account?.uid == accountUid) {
-                    ariaWaveTracks = result
+                    ariaWaveTracks = if (settings.hideExplicit) result.filterNot { it.explicit } else result
                     ariaWaveReady = true
-                    if (result.isNotEmpty()) previousAriaWave = result.mapTo(hashSetOf()) { it.id.substringBefore(':') }
+                    if (ariaWaveTracks.isNotEmpty()) {
+                        val ids = ariaWaveTracks.mapTo(hashSetOf()) { it.id.substringBefore(':') }
+                        waveHistory.edit().putStringSet(historyKey, ids).apply()
+                    }
                 }
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (error: Exception) {
+                ariaWaveMode = oldMode
                 toast("Не удалось собрать подборку")
             } finally {
                 ariaWaveLoading = false
@@ -1207,7 +1217,6 @@ fun MusicApp(
     LaunchedEffect(account?.uid) {
         ariaWaveTracks = emptyList()
         ariaWaveReady = false
-        previousAriaWave = emptySet()
     }
     LaunchedEffect(playback) {
         playback.likeChanges.collect { (trackId, value) -> applyRemoteLike(trackId, value) }
@@ -1605,11 +1614,11 @@ fun MusicApp(
                         waveSubtitle = waveSettingsLabel(settings),
                         onWaveSettings = { showWaveSettings = true },
                         ariaWaveMode = ariaWaveMode,
-                        ariaWaveTracks = ariaWaveTracks,
+                        ariaWaveTracks = visibleWave,
                         ariaWaveLoading = ariaWaveLoading,
                         ariaWaveReady = ariaWaveReady,
                         onBuildAriaWave = ::buildAriaWave,
-                        onPlayAriaWave = { index -> playTracks(ariaWaveTracks, index, PlaySource.other()) },
+                        onPlayAriaWave = { index -> playTracks(visibleWave, index, PlaySource.other()) },
                         onPlayStatTracks = { list, index ->
                             playTracks(
                                 list.map {

@@ -62,6 +62,7 @@ internal object AccountWipe {
             step { check(File(app.filesDir, "track_extras").deleteRecursively()) }
             step { LibrarySnapshotStore(app).clear() }
             step { ResumeStore(app).clear() }
+            step { check(app.getSharedPreferences("aria_wave_history", Context.MODE_PRIVATE).edit().clear().commit()) }
             step { check(app.getSharedPreferences("aria_moments", Context.MODE_PRIVATE).edit().clear().commit()) }
             step { AudioCache.wipe(app) }
             step { File(app.cacheDir, "lyrics").deleteRecursively() }

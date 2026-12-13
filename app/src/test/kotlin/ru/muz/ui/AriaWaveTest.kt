@@ -42,6 +42,34 @@ class AriaWaveTest {
         assertEquals(listOf("1"), offline.map { it.id })
     }
 
+    @Test fun newMixPrefersUnseenRecordingsEvenIfRecentlyPlayed() {
+        val tracks = (1..60).map { track("$it:10", "Artist $it") }
+        val mix = makeAriaWave(tracks, (31..60).map { "$it" }.toSet(),
+            (1..30).map { "$it:99" }.toSet(), emptySet(), null, false, AriaWaveMode.MIX, Random(4))
+        assertEquals(30, mix.size)
+        assertTrue(mix.all { it.id.substringBefore(':').toInt() > 30 })
+    }
+
+    @Test fun alternatesTwoArtistsAndNormalizesDownloadIds() {
+        val tracks = (1..12).map { track("$it", if (it % 2 == 0) "A" else "B") }
+        val ids = tracks.map { "${it.id}:album" }.toSet()
+        repeat(10) { seed ->
+            val mix = makeAriaWave(tracks, emptySet(), emptySet(), ids, ids, false, AriaWaveMode.OFFLINE, Random(seed))
+            assertEquals(12, mix.size)
+            assertTrue(mix.zipWithNext().all { (a, b) -> a.artist != b.artist })
+        }
+    }
+
+    @Test fun separatesGuestArtistsWhenAlternativesExist() {
+        fun guest(name: String) = YandexClient.Artist(name, name, null, 0)
+        val songs = listOf(track("1", "A").copy(artists = listOf(guest("A"), guest("B"))),
+            track("2", "B"), track("3", "C"), track("4", "D"))
+        val mix = makeAriaWave(songs, emptySet(), setOf("2","3","4"), emptySet(), null,
+            false, AriaWaveMode.MIX, Random(2))
+        assertEquals("1", mix.first().id)
+        assertEquals("2", mix.last().id)
+    }
+
     private fun track(id: String, artist: String, explicit: Boolean = false) = YandexClient.Track(
         id = id, albumId = "", title = "Track $id", artist = artist, album = "",
         durationMs = 200_000L, coverUrl = null, explicit = explicit, lyricsAvailable = false,

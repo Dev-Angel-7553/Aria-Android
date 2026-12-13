@@ -44,21 +44,31 @@ internal fun makeAriaWave(
     random: Random = Random.Default,
 ): List<YandexClient.Track> {
     fun id(track: YandexClient.Track) = track.id.substringBefore(':')
-    fun artist(track: YandexClient.Track) = track.artists.firstOrNull()?.name.orEmpty()
-        .ifBlank { track.artist }.trim().lowercase()
-    val recentIds = recent.mapTo(hashSetOf()) { it.substringBefore(':') }
+    fun artists(track: YandexClient.Track) = track.artists.map { it.name }.ifEmpty { listOf(track.artist) }
+        .map { it.trim().lowercase() }.filter(String::isNotBlank).toSet()
+    fun Set<String>.ids() = mapTo(hashSetOf()) { it.substringBefore(':') }
+    val recentIds = recent.ids()
+    val previousIds = previous.ids()
+    val availableIds = available?.ids()
+    val savedIds = if (mode == AriaWaveMode.OFFLINE) saved.ids() else null
     val candidates = tracks.asSequence().filter { track ->
         val id = id(track)
-        id.isNotBlank() && (!hideExplicit || !track.explicit) && (available == null || id in available) &&
-            (mode != AriaWaveMode.OFFLINE || id in saved) && (mode != AriaWaveMode.REDISCOVER || id !in recentIds)
+        id.isNotBlank() && (!hideExplicit || !track.explicit) && (availableIds == null || id in availableIds) &&
+            (savedIds == null || id in savedIds) && (mode != AriaWaveMode.REDISCOVER || id !in recentIds)
     }.distinctBy(::id).toList().shuffled(random)
-        .sortedBy { (if (id(it) in recentIds) 2 else 0) + if (id(it) in previous) 1 else 0 }
-        .toMutableList()
+        .sortedBy { (if (id(it) in previousIds) 2 else 0) + if (id(it) in recentIds) 1 else 0 }
+        .map { it to artists(it) }.toMutableList()
     val result = mutableListOf<YandexClient.Track>()
+    var last = emptySet<String>()
+    var penultimate = emptySet<String>()
     while (candidates.isNotEmpty() && result.size < 30) {
-        val nearby = result.takeLast(2).map(::artist).filter(String::isNotBlank)
-        val next = candidates.indexOfFirst { artist(it) !in nearby }.coerceAtLeast(0)
-        result += candidates.removeAt(next)
+        // Relax the two-track gap before allowing the same performer twice in a row.
+        val next = candidates.indexOfFirst { (_, names) -> names.none { it in last || it in penultimate } }
+            .takeIf { it >= 0 } ?: candidates.indexOfFirst { (_, names) -> names.none { it in last } }.coerceAtLeast(0)
+        val (track, names) = candidates.removeAt(next)
+        result += track
+        penultimate = last
+        last = names
     }
     return result
 }
