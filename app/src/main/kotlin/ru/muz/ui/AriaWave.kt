@@ -1,6 +1,16 @@
 package ru.muz.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -113,10 +123,8 @@ internal fun AriaWaveScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Волна Aria", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     FeatureBadge("Бета")
-                    NewFeatureBadge(50)
                     IconButton(onClick = onSettings) { Icon(Icons.Rounded.Settings, "Настройки") }
                 }
-                Text("Соберите очередь из своей библиотеки. Она запускается только по вашему нажатию.", color = SoftText)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AriaWaveMode.entries.forEach { option ->
                         FilterChip(
@@ -127,13 +135,47 @@ internal fun AriaWaveScreen(
                         )
                     }
                 }
-                Text(mode.description, color = SoftText)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = !loading, onClick = { onGenerate(mode) }) {
-                        Text(if (loading) "Собираем…" else if (generated) "Пересобрать" else "Собрать")
+                val ready = !loading && tracks.isNotEmpty()
+                val scheme = MaterialTheme.colorScheme
+                val radius = if (LocalAppStyle.current == ru.muz.settings.AppStyle.MINIMAL) 8.dp else 24.dp
+                Column(
+                    Modifier.fillMaxWidth().background(
+                        Brush.linearGradient(listOf(scheme.primaryContainer, scheme.surfaceContainerHigh)),
+                        RoundedCornerShape(radius),
+                    ).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (ready) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            val covers = tracks.mapNotNull { it.coverUrl }.distinct().take(3)
+                            if (covers.isNotEmpty()) Box(Modifier.size(76.dp, 60.dp)) {
+                                covers.indices.reversed().forEach { i ->
+                                    Artwork(covers[i], Modifier.offset(x = (i * 10).dp, y = (i * 2).dp)
+                                        .size((56 - i * 2).dp), 12.dp)
+                                }
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(ru.muz.text.tracksLabel(tracks.size), style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold, color = scheme.onPrimaryContainer)
+                                Text(ru.muz.player.formatDuration(tracks.sumOf { it.durationMs.coerceAtLeast(0L) }),
+                                    color = scheme.onPrimaryContainer)
+                            }
+                        }
                     }
-                    if (tracks.isNotEmpty() && !loading) {
-                        Button(onClick = { onPlay(0) }) { Text("Включить") }
+                    Text(mode.description, color = scheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
+                    if (loading) {
+                        Text("Собираем…", color = scheme.onPrimaryContainer)
+                        MuzWavyProgress(Modifier.fillMaxWidth())
+                    } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (ready) Button(onClick = { onPlay(0) }) {
+                            Icon(Icons.Rounded.PlayArrow, null)
+                            Text("Включить")
+                        }
+                        if (generated) OutlinedButton(onClick = { onGenerate(mode) }) {
+                            Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp))
+                            Text("Пересобрать", modifier = Modifier.padding(start = 4.dp), color = scheme.onPrimaryContainer)
+                        } else Button(onClick = { onGenerate(mode) }) { Text("Собрать") }
                     }
                 }
                 if (generated && tracks.isEmpty() && !loading) Text("Для этой подборки пока нет треков.", color = SoftText)

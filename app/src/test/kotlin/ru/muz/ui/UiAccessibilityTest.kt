@@ -32,6 +32,25 @@ class UiAccessibilityTest {
     @get:Rule val rule = createComposeRule()
 
     @Test
+    fun waveBuildAndPlaybackRemainSeparateOnSmallScreens() {
+        var played = -1
+        var built by mutableStateOf(false)
+        val song = ru.muz.yandex.YandexClient.Track("1", "", "Track", "Artist", "", 98000, null, false, false)
+        rule.setContent {
+            MuzTheme(AppSettings(appStyle = AppStyle.GLASS, reduceMotion = true, textScalePercent = 130)) {
+                AriaWaveScreen(PaddingValues(0.dp), AriaWaveMode.MIX, if (built) listOf(song) else emptyList(),
+                    false, built, false, 100, {}, { built = true }, { played = it }, {})
+            }
+        }
+        rule.onNodeWithText("Собрать").performScrollTo().performClick()
+        rule.onAllNodesWithText("1:38")[0].performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Пересобрать").performScrollTo().performClick()
+        assertEquals(-1, played)
+        rule.onNodeWithText("Включить").performScrollTo().performClick()
+        assertEquals(0, played)
+    }
+
+    @Test
     fun dialogActionsRemainReachableWithLargeText() {
         var confirmed = false
         rule.setContent {
@@ -139,6 +158,33 @@ class UiAccessibilityTest {
         assertEquals(1, plays)
         rule.onNodeWithContentDescription("Текст").assertIsDisplayed()
         rule.onNodeWithText("A long song title with several collaborators").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun glassLyricsStayAboveTransportAfterSwitchingViews() {
+        var lyricsOpen by mutableStateOf(false)
+        val settings = AppSettings(reduceMotion = true, appStyle = AppStyle.GLASS, lyricsModern = true)
+        rule.setContent {
+            MuzTheme(settings) {
+                FullPlayerScreen(
+                    state = ru.muz.player.PlayerState(title = "A long song title with several collaborators", artist = "First artist, Second artist"),
+                    lyrics = Lyrics((0..14).map { LyricLine(it * 3000L, (it + 1) * 3000L, "Строка $it") }, true), lyricsLoading = false, lyricsStatus = "", lyricsError = "", showLyrics = lyricsOpen,
+                    settings = settings, liked = false, onBack = {}, onToggleView = { lyricsOpen = !lyricsOpen }, onPlayPause = {},
+                    onPrevious = {}, onNext = {}, onSeek = {}, onLike = {}, onShuffle = {}, onRepeat = {}, onRetryLyrics = {},
+                    queue = emptyList(), onRemoveQueueTrack = {}, onMoveQueueTrack = { _, _ -> },
+                    transferBusy = false, transferMessage = "", onQueueTrack = {}, onDownload = {}, onDownloadCover = {},
+                    onOpenCover = {}, onShareLink = {}, onShareFile = {}, onArtist = {}, onCopyArtist = {},
+                )
+            }
+        }
+        rule.onNodeWithContentDescription("Текст").performClick()
+        rule.onNodeWithText("Строка 0").assertIsDisplayed()
+        val controls = rule.onNodeWithContentDescription("Играть").fetchSemanticsNode().boundsInRoot
+        val rows = rule.onAllNodes(hasText("Строка ", substring = true)).fetchSemanticsNodes()
+            .map { it.boundsInRoot }.filter { it.height > 0f }
+        assertTrue(rows.isNotEmpty())
+        assertTrue(rows.all { it.bottom <= controls.top })
+        rule.onNodeWithContentDescription("Текст").assertIsSelected()
     }
 
     @Test
