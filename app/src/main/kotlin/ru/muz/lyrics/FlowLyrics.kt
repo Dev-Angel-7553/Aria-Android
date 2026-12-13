@@ -184,6 +184,7 @@ internal fun FlowLyricsScreen(
                         synced = lyrics.synced,
                         canBlur = canBlur,
                         settings = settings,
+                        reading = !following && settings.sharpOnScroll,
                         modifier = itemModifier
                             .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
                             .then(
@@ -219,6 +220,7 @@ private fun FlowLine(
     line: LyricLine,
     active: Boolean,
     sung: Boolean,
+    reading: Boolean,
     distance: Int,
     progress: Float,
     synced: Boolean,
@@ -232,6 +234,7 @@ private fun FlowLine(
     val glass = ru.muz.ui.LocalAppStyle.current == ru.muz.settings.AppStyle.GLASS
     val alpha by animateFloatAsState(
         when {
+            reading -> 0.90f
             !synced -> 0.92f
             active && settings.karaokeFill -> settings.activeUnsungAlpha
             active -> 1f

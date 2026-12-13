@@ -127,7 +127,7 @@ internal fun SettingsScreen(
             }
             if (glassStyle) {
                 Column(
-                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 10.dp, vertical = 6.dp)
+                    Modifier.fillMaxWidth().background(AppBackground.copy(alpha = 0.78f)).statusBarsPadding().padding(horizontal = 14.dp, vertical = 6.dp)
                         .glass(LocalGlassBackdrop.current, RoundedCornerShape(28.dp), corner = 28.dp),
                 ) { header() }
             } else {

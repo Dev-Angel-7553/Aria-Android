@@ -281,7 +281,7 @@ internal fun Modifier.glassBarShade(enabled: Boolean): Modifier {
         val fade = 32.dp.toPx()
         val shade = Brush.verticalGradient(
             0f to base.copy(alpha = 0f),
-            (fade / (size.height + fade)) to base.copy(alpha = 0.82f),
+            (fade / (size.height + fade)).coerceAtMost(0.99f) to base.copy(alpha = 0.82f),
             1f to base, startY = -fade, endY = size.height,
         )
         onDrawBehind {

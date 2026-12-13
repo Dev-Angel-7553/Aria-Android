@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import ru.muz.settings.AppStyle
 
-private val IosGreen = Color(0xFF34C759)
 
 @Composable
 internal fun AriaSwitch(
@@ -55,9 +54,11 @@ internal fun AriaSwitch(
     val current by rememberUpdatedState(checked)
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
-    val progress by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 520f), label = "switch-progress")
+    val progress by animateFloatAsState(if (checked) 1f else 0f, if (LocalReduceMotion.current) tween(0) else spring(dampingRatio = 0.82f, stiffness = 520f), label = "switch-progress")
     val stretch by animateFloatAsState(if (pressed) 1f else 0f, tween(animationDuration(140)), label = "switch-stretch")
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.4f
+    val on = Accent
+    val knob = MaterialTheme.colorScheme.onPrimary
     val off = if (dark) Color(0xFF39393D) else Color(0xFFE5E5EA)
     Canvas(
         modifier.minimumInteractiveComponentSize()
@@ -74,7 +75,7 @@ internal fun AriaSwitch(
         val width = size.width
         val height = size.height
         val alpha = if (enabled) 1f else 0.45f
-        drawRoundRect(lerp(off, IosGreen, progress).copy(alpha = alpha), Offset.Zero, Size(width, height), CornerRadius(height / 2f))
+        drawRoundRect(lerp(off, on, progress.coerceIn(0f, 1f)).copy(alpha = alpha), Offset.Zero, Size(width, height), CornerRadius(height / 2f))
         val inset = 2.dp.toPx()
         val thumbHeight = height - inset * 2f
         val thumbWidth = thumbHeight + 6.dp.toPx() * stretch
@@ -82,6 +83,6 @@ internal fun AriaSwitch(
         val radius = CornerRadius(thumbHeight / 2f)
         drawRoundRect(Color.Black.copy(alpha = 0.12f), Offset(x, inset + 2.5.dp.toPx()), Size(thumbWidth, thumbHeight), radius)
         drawRoundRect(Color.Black.copy(alpha = 0.10f), Offset(x, inset + 1.dp.toPx()), Size(thumbWidth, thumbHeight), radius)
-        drawRoundRect(Color.White.copy(alpha = alpha), Offset(x, inset), Size(thumbWidth, thumbHeight), radius)
+        drawRoundRect(lerp(Color.White, knob, progress.coerceIn(0f, 1f)).copy(alpha = alpha), Offset(x, inset), Size(thumbWidth, thumbHeight), radius)
     }
 }
