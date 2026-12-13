@@ -2,7 +2,7 @@
   <img src="docs/icon.png" width="112" alt="Aria">
 </p>
 
-[English](README.md) · **Русский** · [Сайт](https://aria.dev-angel-7553.dev/) · [Версия для компьютера](https://github.com/Dev-Angel-7553/Aria-Desktop)
+[English](README.md) · **Русский** · [Сайт](https://aria.dev-angel-7553.dev/) · [Версия для компьютера](https://github.com/Dev-Angel-7553/Aria-Desktop) · [Форк для iOS от azomura0](https://github.com/azomura0/Aria-iOS)
 
 # Aria
 
