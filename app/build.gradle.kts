@@ -93,6 +93,7 @@ dependencies {
     implementation("androidx.media3:media3-datasource:1.6.1")
     implementation("androidx.media3:media3-database:1.6.1")
     implementation("androidx.media3:media3-transformer:1.6.1")
+    implementation("androidx.media3:media3-effect:1.6.1")
     implementation("com.google.guava:guava:33.3.1-android")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

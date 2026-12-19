@@ -270,6 +270,7 @@ internal fun QuoteEditor(
     val canVideo = music.resolveAudio != null
     var output by remember { mutableStateOf(QuoteOutput.IMAGE) }
     var clipMode by remember { mutableStateOf(if (music.synced) ClipMode.LINES else ClipMode.SHORT) }
+    var smoothMotion by remember { mutableStateOf(false) }
     var attachLink by remember { mutableStateOf(!music.link.isNullOrBlank()) }
     var motion by remember { mutableStateOf(if (music.synced) QuoteMotion.FILL else QuoteMotion.STATIC) }
     var renderFrame by remember { mutableStateOf<LineFrame?>(null) }
@@ -365,7 +366,7 @@ internal fun QuoteEditor(
                     }
                     val base = if (plan.size > 1) RENDER_SHARE else 0
                     val video = try {
-                        QuoteVideo.render(context, frames, url, clip, TrackTransfer.sharedFile(context, "$name.mp4")) { progress = base + it * (100 - base) / 100 }
+                        QuoteVideo.render(context, frames, url, clip, TrackTransfer.sharedFile(context, "$name.mp4"), smoothMotion) { progress = base + it * (100 - base) / 100 }
                     } finally {
                         if (frames.size > 1) withContext(Dispatchers.IO) { frames.forEach { it.first.delete() } }
                     }
@@ -468,6 +469,8 @@ internal fun QuoteEditor(
                                 clip = clip,
                                 synced = music.synced,
                                 hasLink = !music.link.isNullOrBlank(),
+                                smoothMotion = smoothMotion,
+                                onSmoothMotion = { smoothMotion = it },
                                 attachLink = attachLink,
                                 motion = motion,
                                 onOutput = { output = it },
@@ -772,6 +775,8 @@ private fun MusicOptions(
     clip: QuoteClip.Range,
     synced: Boolean,
     hasLink: Boolean,
+    smoothMotion: Boolean,
+    onSmoothMotion: (Boolean) -> Unit,
     attachLink: Boolean,
     motion: QuoteMotion,
     onOutput: (QuoteOutput) -> Unit,
@@ -812,6 +817,9 @@ private fun MusicOptions(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (output == QuoteOutput.VIDEO) {
+                item {
+                    OptionChip("Камера · 60 FPS", Icons.Rounded.Movie, smoothMotion) { onSmoothMotion(!smoothMotion) }
+                }
                 items(ClipMode.entries.filter { synced || it.lengthMs != null }) { mode ->
                     FilterChip(selected = mode == clipMode, onClick = { onClipMode(mode) }, label = { Text(mode.title) })
                 }

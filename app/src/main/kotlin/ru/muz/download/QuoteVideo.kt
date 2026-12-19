@@ -30,6 +30,7 @@ object QuoteVideo {
         audioUrl: String,
         clip: QuoteClip.Range,
         output: File,
+        smoothMotion: Boolean = false,
         onProgress: (Int) -> Unit,
     ): File = withContext(Dispatchers.Main) {
         output.parentFile?.mkdirs()
@@ -42,7 +43,7 @@ object QuoteVideo {
                     .setMimeType(if (image.extension.equals("jpg", true)) MimeTypes.IMAGE_JPEG else MimeTypes.IMAGE_PNG)
                     .setImageDurationMs(durationMs.coerceAtLeast(1))
                     .build(),
-            ).setFrameRate(30).build()
+            ).setFrameRate(if (smoothMotion) 60 else 30).build()
         }
         val sound = EditedMediaItem.Builder(
             MediaItem.Builder()
@@ -58,7 +59,17 @@ object QuoteVideo {
         val composition = Composition.Builder(
             EditedMediaItemSequence(pictures),
             EditedMediaItemSequence(listOf(sound)),
-        ).build()
+        ).apply {
+            if (smoothMotion) {
+                // Use composition time across still-image boundaries to keep the camera moving continuously.
+                val camera = androidx.media3.effect.MatrixTransformation { timeUs ->
+                    val phase = timeUs.toDouble() * 2.0 * kotlin.math.PI / 6000000.0
+                    val scale = 1f + 0.016f * (1f - kotlin.math.cos(phase).toFloat())
+                    android.graphics.Matrix().apply { setScale(scale, scale) }
+                }
+                setEffects(androidx.media3.transformer.Effects(emptyList(), listOf(camera)))
+            }
+        }.build()
         val handler = Handler(Looper.getMainLooper())
         suspendCancellableCoroutine { continuation ->
             val holder = ProgressHolder()
