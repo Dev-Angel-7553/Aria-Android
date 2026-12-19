@@ -82,6 +82,20 @@ class LyricsRepository(
     }
 
     /** Stops background lookups so that nothing is written after the owner is gone. */
+    suspend fun findLines(query: String, known: List<YandexClient.Track>): List<YandexClient.Track> = withContext(Dispatchers.IO) {
+        val separators = Regex("[^\\p{L}\\p{N}]+")
+        fun normalize(text: String) = text.lowercase().replace('ё', 'е').replace(separators, " ").trim()
+        val needle = normalize(query)
+        if (needle.isBlank()) return@withContext emptyList()
+        val files = dir?.list()?.toHashSet() ?: return@withContext emptyList()
+        known.asSequence().distinctBy { it.id.substringBefore(':') }.filter { song ->
+            if (fileFor(song.id, "lrc")?.name !in files) return@filter false
+            val lrc = readStored(song.id) ?: return@filter false
+            val lines = parse(lrc)?.lines ?: return@filter false
+            needle in normalize(lines.joinToString(" ") { it.text })
+        }.take(100).toList()
+    }
+
     fun close() {
         scope.cancel()
     }

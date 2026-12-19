@@ -1684,7 +1684,20 @@ fun MusicApp(
                         onSettings = { showSettings = true },
                         onPlaylist = ::openPlaylist,
                         onOpenLiked = ::openLiked,
-                        onSearch = { query ->
+                        onSearch = { query, byLyrics ->
+                            if (byLyrics) {
+                                val repo = lyricsRepository ?: return@MainShell
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        val known = liked + queue + selectedTracks + wave + chart + playlists.flatMap { it.tracks }
+                                        val matches = repo.findLines(query, known).filterNot { settings.hideExplicit && it.explicit }
+                                        searchResults = YandexClient.SearchResults(tracks = matches)
+                                        if (matches.isEmpty()) toast("В сохранённых текстах совпадений нет")
+                                    } finally { busy = false }
+                                }
+                                return@MainShell
+                            }
                             val client = api ?: return@MainShell
                             busy = true
                             scope.launch {

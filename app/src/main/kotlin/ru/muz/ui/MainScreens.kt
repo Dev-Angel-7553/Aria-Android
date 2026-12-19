@@ -129,7 +129,7 @@ internal fun MainShell(
     onUploadMusic: () -> Unit = {},
     onSettings: () -> Unit,
     onPlaylist: (YandexClient.Playlist) -> Unit,
-    onSearch: (String) -> Unit,
+    onSearch: (String, Boolean) -> Unit,
     onOpenLiked: () -> Unit,
     onPlayLiked: (Int) -> Unit,
     onPlayLibrary: (List<YandexClient.Track>, Int) -> Unit,
@@ -558,7 +558,7 @@ private fun SearchScreen(
     busy: Boolean,
     padding: PaddingValues,
     onSettings: () -> Unit,
-    onSearch: (String) -> Unit,
+    onSearch: (String, Boolean) -> Unit,
     onPlaylist: (YandexClient.Playlist) -> Unit,
     onPlay: (Int) -> Unit,
     onTrackMore: (YandexClient.Track) -> Unit,
@@ -585,6 +585,7 @@ private fun SearchScreen(
             .apply()
     }
     val focusManager: FocusManager = LocalFocusManager.current
+    var byLyrics by remember { mutableStateOf(false) }
     fun submitSearch(raw: String) {
         val value = raw.trim()
         if (value.isBlank()) return
@@ -592,7 +593,7 @@ private fun SearchScreen(
         val updated = listOf(value) + recentQueries.filterNot { it.equals(value, ignoreCase = true) }
         recentQueries = updated.take(keepSearchHistory.coerceAtLeast(0))
         persistHistory(recentQueries)
-        onSearch(value)
+        onSearch(value, byLyrics)
         focusManager.clearFocus()
     }
     LazyColumn(
@@ -623,6 +624,10 @@ private fun SearchScreen(
                 } else null,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp * LocalCornerRadiusScale.current),
             )
+        }
+        item {
+            FilterChip(selected = byLyrics, onClick = { byLyrics = !byLyrics },
+                label = { Text("По скачанным текстам песен") }, modifier = Modifier.padding(horizontal = 20.dp))
         }
         if (recentQueries.isNotEmpty() && query.isBlank()) {
             item {
