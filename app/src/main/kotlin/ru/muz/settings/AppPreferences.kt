@@ -18,6 +18,7 @@ enum class DoubleTapAction { LIKE, PLAY_PAUSE, NEXT }
 enum class HomeSection { WAVE, RECENT, PLAYLISTS, CHART }
 enum class AppTab { HOME, LIBRARY, SEARCH, STATS, ARIA_WAVE }
 enum class AppFont { SYSTEM, SANS, SERIF, MONO, CONDENSED }
+enum class Deck(val label: String) { COVER("Обложка"), VINYL("Винил"), TAPE("Кассета"), IMMERSIVE("Погружение") }
 enum class PlayerLayout { COVER_FIRST, CONTROLS_FIRST }
 enum class LyricsAlignment { LEFT, CENTER }
 
@@ -43,6 +44,7 @@ data class AppSettings(
     val coverAccent: Boolean = true,
     val preloadNextTracks: Boolean = true,
     val animateImageLoading: Boolean = true,
+    val deck: Deck = Deck.COVER,
     val playerLayout: PlayerLayout = PlayerLayout.COVER_FIRST,
     val controlsFirst: Boolean = false,
     val playHeight: Int = 68,
@@ -155,6 +157,7 @@ class AppPreferences(context: Context) {
             coverAccent = prefs.getBoolean("cover_accent", true),
             preloadNextTracks = prefs.getBoolean("preload_next", true),
             animateImageLoading = prefs.getBoolean("animate_image_loading", true),
+            deck = enumValue(prefs.getString("deck", null), Deck.COVER),
             playerLayout = enumValue(prefs.getString("player_layout", null), PlayerLayout.COVER_FIRST),
             controlsFirst = prefs.getBoolean("controls_first", false),
             playHeight = prefs.getInt("play_height", 68).coerceIn(48, 76),
@@ -260,6 +263,7 @@ class AppPreferences(context: Context) {
             .putBoolean("cover_accent", value.coverAccent)
             .putBoolean("preload_next", value.preloadNextTracks)
             .putBoolean("animate_image_loading", value.animateImageLoading)
+            .putString("deck", value.deck.name)
             .putString("player_layout", value.playerLayout.name)
             .putBoolean("controls_first", value.controlsFirst)
             .putInt("play_height", value.playHeight)

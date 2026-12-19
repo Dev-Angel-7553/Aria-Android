@@ -477,6 +477,9 @@ private fun LazyListScope.playerSettings(settings: AppSettings, onChange: (AppSe
                     { PlayerTransport(demo, { playing = !playing }, { preview = 0L }, { preview = 150000L }, {}, {}) },
                 )
             }
+            ChoiceRow("Вид плеера", ru.muz.settings.Deck.entries, settings.deck, { it.label }) {
+                onChange(settings.copy(deck = it))
+            }
             SettingSwitch("Кнопки над ползунком", null, settings.controlsFirst) { onChange(settings.copy(controlsFirst = it)) }
             SettingSlider("Размер кнопки воспроизведения", settings.playHeight, 48..76, 4, { "$it dp" }) { onChange(settings.copy(playHeight = it)) }
             SettingSlider("Отступ между кнопками", settings.controlGap, 0..10, 2, { "$it dp" }) { onChange(settings.copy(controlGap = it)) }
@@ -561,6 +564,7 @@ private fun LazyListScope.playerSettings(settings: AppSettings, onChange: (AppSe
                     playerLayout = defaults.playerLayout,
                     controlsFirst = defaults.controlsFirst,
                     playHeight = defaults.playHeight,
+                    deck = defaults.deck,
                     controlGap = defaults.controlGap,
                     nightPlayer = defaults.nightPlayer,
                     driftArtwork = defaults.driftArtwork,

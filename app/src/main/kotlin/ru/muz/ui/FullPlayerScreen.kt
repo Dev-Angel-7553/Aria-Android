@@ -292,7 +292,11 @@ internal fun FullPlayerScreen(
       Box(Modifier.fillMaxSize()) {
       Box(Modifier.fillMaxSize().glassSource(glassDock)
           .then(if (coverBackground) Modifier else if (oled || minimal) Modifier.background(playerScheme.background) else backdrop)) {
-        if (coverBackground) {
+        if (settings.deck == ru.muz.settings.Deck.IMMERSIVE && !settings.nightPlayer && !LocalHighContrast.current) {
+            Artwork(state.coverUrl, Modifier.fillMaxSize().graphicsLayer { scaleX = 1.35f; scaleY = 1.35f }, 0.dp)
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(playerScheme.background.copy(alpha = 0.63f), playerScheme.background.copy(alpha = if (showLyrics) 0.88f else 0.46f), playerScheme.background))))
+        } else if (coverBackground) {
             MovingCoverBackground(
                 animatedTint,
                 playing = state.isPlaying,
@@ -973,7 +977,11 @@ private fun PlayerArtwork(
         val side = if (maxHeight.value.isFinite() && maxHeight > 0.dp) minOf(wanted, maxHeight - 12.dp).coerceAtLeast(96.dp) else wanted
         PlayerCrossfade(state.coverUrl,
             Modifier.size(side).playerArtworkTransition(state.mediaId, state.coverUrl).then(doubleTap),
-        ) { url -> Box(Modifier.fillMaxSize().graphicsLayer {
+        ) { url ->
+          val deck = LocalPlayerDesign.current.deck
+          if (deck == ru.muz.settings.Deck.VINYL || deck == ru.muz.settings.Deck.TAPE) {
+              RecordDeck(deck, state, url)
+          } else Box(Modifier.fillMaxSize().graphicsLayer {
             scaleX = artworkScale; scaleY = artworkScale
             shadowElevation = 18.dp.toPx()
             shape = RoundedCornerShape(corner)
