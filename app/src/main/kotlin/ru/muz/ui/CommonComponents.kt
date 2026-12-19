@@ -84,6 +84,7 @@ internal data class NowPlaying(val mediaId: String = "", val isPlaying: Boolean 
             (mediaId == trackId || mediaId.substringBefore(':') == trackId.substringBefore(':'))
 }
 
+internal val LocalArtistOpen = compositionLocalOf<((YandexClient.Track) -> Unit)?> { null }
 internal val LocalNowPlaying = compositionLocalOf { NowPlaying() }
 
 @Composable
@@ -726,6 +727,7 @@ internal fun TrackRow(
 ) {
     val scale = scalePercent.coerceIn(80, 125) / 100f
     val artSize = (if (compact) 46.dp else 56.dp) * scale
+    val artistOpen = LocalArtistOpen.current
     val nowPlaying = LocalNowPlaying.current
     val current = nowPlaying.matches(value.id)
     val playable = LocalPlayableIds.current?.contains(value.id.substringBefore(':')) ?: true
@@ -748,9 +750,11 @@ internal fun TrackRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (value.explicit) ExplicitBadge(Modifier.padding(end = 6.dp))
                 Text(
-                    listOf(if (value.ugc) "Ваш файл" else "", value.artist, value.album)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" • "),
+                    value.artist.ifBlank { value.album.ifBlank { if (value.ugc) "Ваш файл" else "" } },
+                    modifier = if (artistOpen != null && value.artist.isNotBlank())
+                        Modifier.clickable(onClickLabel = tr("Открыть исполнителя")) { artistOpen(value) }
+                            .padding(vertical = 3.dp)
+                    else Modifier,
                     color = SoftText,
                     fontSize = 13.sp,
                     maxLines = 1,

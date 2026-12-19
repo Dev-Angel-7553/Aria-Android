@@ -877,7 +877,9 @@ fun MusicApp(
     fun openArtist(artist: YandexClient.Artist) {
         if (artist.name.isBlank()) return
         showPlayer = false
-        artistVisits = (artistVisits + ArtistVisit(artist)).takeLast(12)
+        val previous = artistVisits.lastOrNull()
+        if (previous != null && previous.artist == artist) previous.album = null
+        else artistVisits = (artistVisits + ArtistVisit(artist)).takeLast(12)
     }
 
     fun closeArtist() {
@@ -1380,6 +1382,7 @@ fun MusicApp(
         else -> if (hasMini) 168.dp else 92.dp
     }
     androidx.compose.runtime.CompositionLocalProvider(
+        LocalArtistOpen provides { chooseArtist(it) },
         LocalNowPlaying provides NowPlaying(player.mediaId, player.isPlaying),
         LocalPlayableIds provides cachedIds,
         LocalPlaybackRetry provides playback::retry,
