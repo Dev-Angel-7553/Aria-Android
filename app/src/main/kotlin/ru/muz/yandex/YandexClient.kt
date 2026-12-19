@@ -498,6 +498,57 @@ class YandexClient(
         result.albumTrackList()
     }
 
+    data class ArtistPage(
+        val artist: Artist, val tracks: List<Track>, val releases: List<Album>,
+        val similar: List<Artist>, val bio: String, val listeners: Long?,
+    )
+
+    suspend fun credits(track: Track): List<Artist> {
+        val id = track.id.substringBefore(':')
+        if (id.isBlank()) return track.artists
+        return fetchTrackChunk(listOf(id), hashSetOf()).values.firstOrNull {
+            it.id.substringBefore(':') == id
+        }?.artists.orEmpty().ifEmpty { track.artists }
+    }
+
+    suspend fun artistPage(requested: Artist): ArtistPage {
+        val artist = if (requested.id.isNotBlank()) requested else {
+            search(requested.name).getOrThrow().artists.firstOrNull { it.name.equals(requested.name, true) }
+                ?: error("Исполнитель не найден")
+        }
+        suspend fun optional(path: String, query: Map<String, String> = emptyMap()): JsonObject? =
+            try { apiGet("artists/${artist.id}/$path", query).resultObject() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { if (e.isTokenRejected()) throw e else null }
+
+        val (info, listing, direct) = kotlinx.coroutines.coroutineScope {
+            val bio = async { optional("brief-info") }
+            val list = async { optional("tracks", mapOf("page" to "0", "page-size" to "100")) }
+            val albums = async { optional("direct-albums", mapOf("page" to "0", "page-size" to "100", "sort-by" to "year")) }
+            Triple(bio.await(), list.await(), albums.await())
+        }
+        val details = info?.obj("artist")
+        val fresh = details?.asArtist() ?: artist
+        val popular = info?.array("popularTracks").orEmpty().mapNotNull { it.asObject()?.asTrack() }
+        val tracks = listing?.trackList().orEmpty()
+        val songs = (popular + tracks).distinctBy { it.id.substringBefore(':') }
+        val albums = (direct?.array("albums").orEmpty() + info?.array("albums").orEmpty() +
+            info?.array("alsoAlbums").orEmpty()).mapNotNull { it.asObject()?.asAlbum() }.distinctBy { it.id }
+        val releases = albums.ifEmpty {
+            songs.filter { it.album.isNotBlank() && it.albumId.isNotBlank() }.groupBy { it.albumId }.map { (id, list) ->
+                val t = list.first()
+                Album(id, t.album, t.artist, t.coverUrl, 0)
+            }
+        }
+        if (info == null && direct == null && songs.isEmpty()) error("Не удалось открыть исполнителя")
+        return ArtistPage(fresh.copy(coverUrl = fresh.coverUrl ?: artist.coverUrl),
+            songs, releases, info?.array("similarArtists").orEmpty().mapNotNull { it.asObject()?.asArtist() }
+                .filter { it.id != artist.id }.distinctBy { it.id },
+            details?.obj("description")?.string("text").orEmpty(),
+            info?.obj("stats")?.primitive("lastMonthListeners")?.longOrNull
+                ?: details?.primitive("monthlyListeners")?.longOrNull)
+    }
+
     suspend fun artistTracks(artist: Artist): Result<List<Track>> = runCatching {
         val result = apiGet(
             path = "artists/${artist.id}/tracks",
@@ -800,7 +851,7 @@ class YandexClient(
             artists = array("artists").orEmpty().mapNotNull { value ->
                 val obj = value.asObject() ?: return@mapNotNull null
                 val name = obj.string("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                Artist(obj.string("id").orEmpty(), name, coverUrl(obj.string("coverUri")), 0)
+                Artist(obj.string("id").orEmpty(), name, coverUrl(obj.obj("cover")?.string("uri") ?: obj.string("coverUri")), 0)
             }.distinctBy { it.id.ifBlank { it.name.lowercase() } },
             albumId = string("albumId") ?: album?.string("id").orEmpty(),
             title = title,
@@ -855,6 +906,7 @@ class YandexClient(
             artist = artist,
             coverUrl = coverUrl(string("coverUri") ?: string("ogImage")),
             trackCount = primitive("trackCount")?.longOrNull?.toInt() ?: 0,
+            year = primitive("year")?.longOrNull?.toInt(), type = string("type").orEmpty(),
         )
     }
 
@@ -906,7 +958,7 @@ class YandexClient(
         val description: String, val coverUrl: String?, val trackCount: Int, val source: String,
         val tracks: List<Track> = emptyList(),
     )
-    data class Album(val id: String, val title: String, val artist: String, val coverUrl: String?, val trackCount: Int)
+    data class Album(val id: String, val title: String, val artist: String, val coverUrl: String?, val trackCount: Int, val year: Int? = null, val type: String = "")
     data class Artist(val id: String, val name: String, val coverUrl: String?, val trackCount: Int)
     data class SearchResults(
         val tracks: List<Track> = emptyList(),
