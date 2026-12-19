@@ -179,6 +179,13 @@ internal fun StatisticsScreen(
         item { HeroCard(data) { share = true } }
         if (data.bars.any { it.listenedMs > 0 }) item { BarsCard(data) }
         item { StreakRow(data) }
+        if (period == StatsPeriod.ALL && source != null) item {
+            val (skips, completed) = remember(stats, source, refresh) { source.outcomes() }
+            if (skips + completed > 0) Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) {
+                Text("Дослушано · $completed    Пропущено · $skips", style = MaterialTheme.typography.titleMedium)
+                Text("С версии 0.54. Пропуском считаем переключение в первые 15 секунд.", color = SoftText, fontSize = 13.sp)
+            }
+        }
         if (source != null && period != StatsPeriod.WEEK) {
             item {
                 val months = remember(stats, source, refresh) { source.calendar() }

@@ -32,6 +32,8 @@ internal class ListenTracker(context: Context, private val player: Player) : Pla
         runCatching { ru.muz.scrobble.ScrobbleManager.shared(app) }.getOrNull().also { scrobbles = it }
     }
     private var ticker: Job? = null
+    private var heardMs = 0L
+    private var trackDuration = 0L
     private var currentId = ""
     private var title = ""
     private var artist = ""
@@ -53,6 +55,12 @@ internal class ListenTracker(context: Context, private val player: Player) : Pla
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        if (currentId.isNotBlank() && !AppPreferences(app).load().privateSession) {
+            val complete = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            if (complete && trackDuration > 0 && heardMs >= trackDuration * 0.8) stats.recordOutcome(currentId, true)
+            else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK && heardMs in 1000L..14999L && trackDuration > 30000L)
+                stats.recordOutcome(currentId, false)
+        }
         open(mediaItem, force = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT)
     }
 
@@ -66,6 +74,7 @@ internal class ListenTracker(context: Context, private val player: Player) : Pla
         if (id == currentId && !force) return
         scrobbles?.stopNowPlaying()
         currentId = id
+        heardMs = 0L
         scrobbleDestinations = emptyList()
         scrobbleSession.start(null)
         if (id.isBlank() || item == null) {
@@ -78,6 +87,7 @@ internal class ListenTracker(context: Context, private val player: Player) : Pla
         artist = metadata.artist?.toString().orEmpty()
         val duration = extras?.getLong(MediaExtras.DURATION, 0L)?.takeIf { it > 0 }
             ?: player.duration.takeIf { it > 0 } ?: 0L
+        trackDuration = duration
         val credits = ArtistMetadata.decode(extras?.getString(MediaExtras.ARTISTS).orEmpty()).map { it.name }
         scrobbleSession.start(ru.muz.scrobble.ScrobbleTrack(id, title, credits.firstOrNull() ?: artist, duration,
             metadata.albumTitle?.toString().orEmpty(), credits))
@@ -106,6 +116,7 @@ internal class ListenTracker(context: Context, private val player: Player) : Pla
                 val delta = (now - last).coerceIn(0, 5_000)
                 last = now
                 if (currentId.isBlank()) continue
+                heardMs += delta
                 stats.addListening(delta, currentId, title, artist)
                 send(session.tick(delta, player.currentPosition, player.duration.coerceAtLeast(0)))
                 val privateSession = AppPreferences(app).load().privateSession

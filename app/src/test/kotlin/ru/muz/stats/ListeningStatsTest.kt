@@ -6,6 +6,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ListeningStatsTest {
+    @Test fun outcomesSurviveReloadAndFavourTheSameTimeOfDay() {
+        val store = MemoryStore()
+        val clock = MutableClock(day = 300, hour = 9)
+        val stats = ListeningStats(store, clock)
+        stats.recordStart("x", "Song", "Artist")
+        stats.recordOutcome("x", true)
+        stats.recordOutcome("x", false)
+        stats.flush()
+        val copy = ListeningStats(store, clock)
+        assertEquals(1 to 1, copy.outcomes())
+        val morning = copy.listeningWeights().getValue("x")
+        clock.hour = 21
+        assertTrue(morning > copy.listeningWeights().getValue("x"))
+    }
+
     @Test
     fun calendarSeparatesLeapDayFromMarch() {
         val clock = MutableClock(day = java.time.LocalDate.parse("2024-02-29").toEpochDay(), hour = 12)

@@ -57,7 +57,8 @@ internal object SystemStatsClock : StatsClock {
     override fun hour(): Int = LocalTime.now().hour
 }
 
-private class TrackAcc(var title: String, var artist: String, var ms: Long, var starts: Int, var cover: String? = null)
+private class TrackAcc(var title: String, var artist: String, var ms: Long, var starts: Int, var cover: String? = null,
+    var skips: Int = 0, var completions: Int = 0, val dayParts: IntArray = IntArray(4))
 
 data class ListeningMonth(val month: java.time.YearMonth, val daily: List<Long>, val artist: String?, val track: TrackStat?)
 
@@ -147,16 +148,36 @@ class ListeningStats(
     }
 
     @Synchronized
+    fun recordOutcome(id: String, completed: Boolean) {
+        load()
+        val entry = tracks[id] ?: return
+        if (completed) {
+            entry.completions++
+            entry.dayParts[clock.hour().coerceIn(0, 23) / 6]++
+        } else entry.skips++
+        dirty = true
+    }
+
+    @Synchronized
+    fun outcomes(): Pair<Int, Int> {
+        load()
+        return tracks.values.sumOf { it.skips } to tracks.values.sumOf { it.completions }
+    }
+
+    @Synchronized
     fun listeningWeights(): Map<String, Int> {
         load()
+        val part = clock.hour().coerceIn(0, 23) / 6
         return tracks.entries.associate { (id, acc) ->
-            // Estimate interest from repeated plays and time spent, without logging individual skips.
+            // Aggregate signals only. The history does not keep individual skip timestamps.
             val average = acc.ms / acc.starts.coerceAtLeast(1)
-            id.substringBefore(':') to when {
+            val base = when {
                 acc.starts >= 2 && average < 15000L -> -2
                 average >= 45000L -> acc.starts.coerceIn(1, 10)
                 else -> 0
             }
+            val bonus = acc.dayParts[part].coerceAtMost(3) + acc.completions.coerceAtMost(4)
+            id.substringBefore(':') to (base + bonus - acc.skips.coerceAtMost(6) * 2).coerceIn(-4, 12)
         }
     }
 
@@ -416,6 +437,8 @@ class ListeningStats(
                         value.optString(3),
                         value.optLong(0),
                         value.optInt(1),
+                        skips = value.optInt(4), completions = value.optInt(5),
+                        dayParts = IntArray(4) { value.optInt(6 + it) },
                     )
                 }
             }
@@ -457,7 +480,8 @@ class ListeningStats(
         })
         json.put("tracks", JSONObject().apply {
             tracks.forEach { (id, acc) ->
-                put(id, JSONArray().put(acc.ms).put(acc.starts).put(acc.title).put(acc.artist))
+                put(id, JSONArray().put(acc.ms).put(acc.starts).put(acc.title).put(acc.artist)
+                    .put(acc.skips).put(acc.completions).apply { acc.dayParts.forEach { put(it) } })
             }
         })
         json.put("hours", JSONArray().apply { hours.forEach { put(it) } })
