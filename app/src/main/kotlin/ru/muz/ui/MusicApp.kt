@@ -169,7 +169,8 @@ fun MusicApp(
     var ariaWaveReady by remember { mutableStateOf(false) }
     val waveHistory = remember(context) { context.getSharedPreferences("aria_wave_history", android.content.Context.MODE_PRIVATE) }
     var actionPlaylist by remember { mutableStateOf<YandexClient.Playlist?>(null) }
-    var artistLoading by remember { mutableStateOf(false) }
+    var creditJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var artistVisits by remember(account?.uid) { mutableStateOf(emptyList<ArtistVisit>()) }
     var waveSession by remember { mutableStateOf(false) }
     var waveLoadingMore by remember { mutableStateOf(false) }
     var lastWaveContinuation by remember { mutableStateOf("") }
@@ -873,44 +874,44 @@ fun MusicApp(
         }
     }
 
-    fun openArtist(name: String, artistId: String = "") {
-        val client = api ?: return
-        if (name.isBlank()) return
+    fun openArtist(artist: YandexClient.Artist) {
+        if (artist.name.isBlank()) return
         showPlayer = false
-        selectedCollectionTitle = name
-        selectedPlaylist = YandexClient.Playlist(
-            id = "artist:$artistId:$name", ownerUid = "", kind = "", uuid = "",
-            title = name, description = "Треки исполнителя", coverUrl = currentTrack?.coverUrl,
-            trackCount = 0, source = "",
-        )
-        selectedTracks = emptyList()
-        artistLoading = true
-        scope.launch {
-            val artist = if (artistId.isNotBlank()) {
-                YandexClient.Artist(artistId, name, currentTrack?.coverUrl, 0)
-            } else {
-                val results = client.search(name).getOrDefault(YandexClient.SearchResults())
-                results.artists.firstOrNull { it.name.equals(name, true) } ?: results.artists.firstOrNull()
-            }
-            if (artist == null) {
-                toast("Исполнитель не найден")
-            } else {
-                client.artistTracks(artist).fold(
-                    onSuccess = { selectedTracks = it },
-                    onFailure = { toast(it.message ?: "Не удалось открыть исполнителя") },
-                )
-            }
-            artistLoading = false
-        }
+        artistVisits = (artistVisits + ArtistVisit(artist)).takeLast(12)
+    }
+
+    fun closeArtist() {
+        val current = artistVisits.lastOrNull() ?: return
+        if (current.album != null) current.album = null
+        else artistVisits = artistVisits.dropLast(1)
     }
 
     fun chooseArtist(track: YandexClient.Track?) {
         val target = track ?: return
-        val artists = target.artists.ifEmpty {
-            listOf(YandexClient.Artist(target.artistId, target.artist, target.coverUrl, 0))
+        creditJob?.cancel()
+        fun show(list: List<YandexClient.Artist>) {
+            val people = list.filter { it.name.isNotBlank() }.distinctBy { it.id.ifBlank { it.name.lowercase() } }
+            when (people.size) {
+                0 -> toast("Исполнитель не найден")
+                1 -> openArtist(people.first())
+                else -> artistChoices = people
+            }
         }
-        if (artists.size == 1) openArtist(artists.first().name, artists.first().id)
-        else artistChoices = artists
+        val client = api
+        val fallback = target.artists.ifEmpty {
+            listOf(YandexClient.Artist(target.artistId, target.artist, null, 0))
+        }
+        if (client == null || !online || target.ugc || target.artists.size > 1 ||
+            (target.artists.size == 1 && target.artists.first().name.equals(target.artist, true))) {
+            show(fallback)
+            return
+        }
+        creditJob = scope.launch {
+            val people = try { client.credits(target) }
+                catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                catch (_: Exception) { emptyList() }
+            if (api === client) show(people.ifEmpty { fallback })
+        }
     }
 
     fun toggleLike(target: YandexClient.Track? = currentTrack) {
@@ -1215,6 +1216,8 @@ fun MusicApp(
         if (updatePrefs.getString("dismissed", null) == release.version) availableUpdate = null
     }
     LaunchedEffect(account?.uid) {
+        creditJob?.cancel()
+        artistChoices = emptyList()
         ariaWaveTracks = emptyList()
         ariaWaveReady = false
     }
@@ -1229,9 +1232,11 @@ fun MusicApp(
     }
     LaunchedEffect(playback) {
         playback.queue.collect { tracks ->
-            val known = (queue + selectedTracks + liked + searchResults.tracks).associateBy { it.id }
+            val known = (searchResults.tracks + liked + selectedTracks + queue).associateBy { it.id }
             queue = tracks.map { value ->
-                known[value.id] ?: YandexClient.Track(value.id, value.albumId, value.title, value.artist, "", value.durationMs,
+                known[value.id]?.let { t ->
+                    if (value.artists.size > t.artists.size) t.copy(artists = value.artists, artistId = value.artists.first().id) else t
+                } ?: YandexClient.Track(value.id, value.albumId, value.title, value.artist, "", value.durationMs,
                     value.coverUrl, false, true, value.artists.firstOrNull()?.id.orEmpty(), value.loudness, value.artists)
             }
         }
@@ -1335,10 +1340,11 @@ fun MusicApp(
         }
     }
 
-    BackHandler(enabled = showSettings || showPlayer || selectedPlaylist != null) {
+    BackHandler(enabled = showSettings || showPlayer || artistVisits.isNotEmpty() || selectedPlaylist != null) {
         when {
             showSettings -> showSettings = false
             showPlayer -> showPlayer = false
+            artistVisits.isNotEmpty() -> closeArtist()
             selectedPlaylist != null -> {
                 selectedPlaylist = null
                 selectedCollectionTitle = null
@@ -1387,6 +1393,7 @@ fun MusicApp(
                         api == null -> "login"
                         showSettings -> "settings"
                         playerVisible -> "player"
+                        artistVisits.isNotEmpty() -> "artist"
                         selectedPlaylist != null -> "playlist:${selectedPlaylist!!.id}"
                         else -> "main"
                     }
@@ -1545,6 +1552,20 @@ fun MusicApp(
                         onCopyArtist = { copyArtist(player.artist) },
                     )
 
+                    key == "artist" -> {
+                        val visit = artistVisits.lastOrNull()
+                        val client = api
+                        if (visit != null && client != null) androidx.compose.runtime.key(visit) {
+                            ArtistProfile(visit, client, liked, settings.hideExplicit, ::closeArtist,
+                                play = { tracks, index -> playTracks(tracks, index, PlaySource.other()) },
+                                more = { actionTrack = it }, related = ::openArtist,
+                                radio = { startStation("artist:${it.id}", "волну по исполнителю") }) {
+                                if (player.title.isNotBlank() && MiniPlayerState.hiddenId != player.mediaId)
+                                    CompactPlayer(player, { showPlayer = true }, playback::togglePlayPause,
+                                        playback::skipNext, playback::skipPrevious, settings.swipeMiniPlayer, settings.showMiniPlayerProgress)
+                            }
+                        }
+                    }
                     key.startsWith("playlist:") -> {
                       val live = selectedPlaylist?.takeIf { "playlist:${it.id}" == key }
                       val shown = live ?: navMemory.playlist?.takeIf { "playlist:${it.id}" == key }
@@ -1553,7 +1574,7 @@ fun MusicApp(
                         tracks = if (live != null) selectedTracks else navMemory.tracks,
                         onUpload = if (api?.isOwnPlaylist(shown) == true) ({ pickAudio(shown) }) else null,
                         uploadBusy = transferBusy,
-                        busy = busy || artistLoading,
+                        busy = busy,
                         compact = settings.compactLists,
                         listScalePercent = settings.listScalePercent,
                         listPageSize = settings.listPageSize,
@@ -1683,23 +1704,7 @@ fun MusicApp(
                                 busy = false
                             }
                         },
-                        onArtist = { artist ->
-                            selectedCollectionTitle = artist.name
-                            selectedPlaylist = YandexClient.Playlist(
-                                id = "artist:${artist.id}", ownerUid = "", kind = "", uuid = "",
-                                title = artist.name, description = "Популярные треки исполнителя", coverUrl = artist.coverUrl,
-                                trackCount = artist.trackCount, source = "",
-                            )
-                            selectedTracks = emptyList()
-                            busy = true
-                            scope.launch {
-                                api?.artistTracks(artist)?.fold(
-                                    onSuccess = { selectedTracks = it },
-                                    onFailure = { toast(it.message ?: "Не удалось открыть исполнителя") },
-                                )
-                                busy = false
-                            }
-                        },
+                        onArtist = ::openArtist,
                     ) }
                     }
                     }
@@ -1758,7 +1763,7 @@ fun MusicApp(
         }
         if (artistChoices.isNotEmpty()) ArtistPicker(artistChoices, onSelect = { artist ->
             artistChoices = emptyList()
-            openArtist(artist.name, artist.id)
+            openArtist(artist)
         }, onDismiss = { artistChoices = emptyList() })
         actionTrack?.let { track ->
             TrackActionsSheet(
