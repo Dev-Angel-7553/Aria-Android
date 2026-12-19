@@ -32,6 +32,21 @@ class UiAccessibilityTest {
     @get:Rule val rule = createComposeRule()
 
     @Test
+    fun chooseSecondArtistById() {
+        var selected = ""
+        val artists = listOf(ru.muz.yandex.YandexClient.Artist("11", "Дора", null, 0),
+            ru.muz.yandex.YandexClient.Artist("22", "Егор Крид", null, 0))
+        rule.setContent {
+            MuzTheme(AppSettings(appStyle = AppStyle.GLASS, reduceMotion = true)) {
+                ArtistPicker(artists, { selected = it.id }, {})
+            }
+        }
+        rule.onNodeWithText("Дора").assertExists()
+        rule.onNodeWithText("Егор Крид").performClick()
+        assertEquals("22", selected)
+    }
+
+    @Test
     fun waveBuildAndPlaybackRemainSeparateOnSmallScreens() {
         var played = -1
         var built by mutableStateOf(false)
@@ -39,7 +54,7 @@ class UiAccessibilityTest {
         rule.setContent {
             MuzTheme(AppSettings(appStyle = AppStyle.GLASS, reduceMotion = true, textScalePercent = 130)) {
                 AriaWaveScreen(PaddingValues(0.dp), AriaWaveMode.MIX, if (built) listOf(song) else emptyList(),
-                    false, built, false, 100, {}, { built = true }, { played = it }, {})
+                    false, built, false, 100, {}, { _, _ -> built = true }, { played = it }, {})
             }
         }
         rule.onNodeWithText("Собрать").performScrollTo().performClick()
