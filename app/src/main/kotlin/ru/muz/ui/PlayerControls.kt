@@ -54,8 +54,9 @@ internal fun PlayerTransport(
     accented: Boolean = true,
 ) {
     val design = LocalPlayerDesign.current
+    val glass = LocalAppStyle.current == ru.muz.settings.AppStyle.GLASS
     Row(
-        Modifier.fillMaxWidth().height((design.playHeight + 24).dp),
+        Modifier.fillMaxWidth().height((design.playHeight + (if (glass) 14 else 24)).dp),
         horizontalArrangement = Arrangement.spacedBy(design.controlGap.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -63,7 +64,7 @@ internal fun PlayerTransport(
             TransportAction(Icons.Rounded.Shuffle, "Перемешать", state.shuffle, Modifier.width(48.dp), onShuffle)
         }
         TransportAction(Icons.Rounded.SkipPrevious, "Предыдущий", false, Modifier.weight(1f), onPrevious, prominent = true)
-        PlayerPlayButton(state, onPlayPause, Modifier.weight(1.2f), accented = accented)
+        PlayerPlayButton(state, onPlayPause, Modifier.weight(if (glass) 1f else 1.2f), accented = accented)
         TransportAction(Icons.Rounded.SkipNext, "Следующий", false, Modifier.weight(1f), onNext, prominent = true)
         if (onRepeat != null) {
             TransportAction(
@@ -143,8 +144,9 @@ private fun TransportAction(
     val motion = LocalPlayerTransitions.current && !LocalReduceMotion.current
     val scale by animateFloatAsState(if (pressed && motion) 0.88f else 1f, if (motion) PressSpring else tween(0), label = "transport-press")
     val corner by animateDpAsState(if (pressed) 16.dp else 24.dp, tween(duration), label = "transport-corner")
+    val flat = LocalAppStyle.current == ru.muz.settings.AppStyle.GLASS || LocalAppStyle.current == ru.muz.settings.AppStyle.MINIMAL
     val background by animateColorAsState(
-        when { active -> PlayerAccent.copy(alpha = 0.16f); prominent -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f); else -> Color.Transparent },
+        when { active -> PlayerAccent.copy(alpha = 0.16f); prominent && !flat -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f); else -> Color.Transparent },
         tween(duration), label = "transport-background",
     )
     Box(
@@ -156,7 +158,7 @@ private fun TransportAction(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, description, tint = if (active) PlayerAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = if (prominent) 0.95f else 0.65f),
-            modifier = Modifier.size(if (prominent) 30.dp else 22.dp))
+            modifier = Modifier.size(if (prominent) 32.dp else 22.dp))
     }
 }
 

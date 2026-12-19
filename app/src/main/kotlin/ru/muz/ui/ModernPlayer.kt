@@ -99,7 +99,10 @@ internal fun MovingCoverBackground(tint: Color, strength: Float, modifier: Modif
                 center = center,
             )
         }
-        drawRect(if (dark) Color.Black.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.18f))
+        val shade = if (dark) Color.Black else Color.White
+        drawRect(Brush.verticalGradient(listOf(shade.copy(alpha = 0.20f),
+            shade.copy(alpha = 0.16f), shade.copy(alpha = 0.46f))))
+
     }
 }
 
@@ -189,11 +192,27 @@ internal fun ModernLyricsDock(
     val style = LocalAppStyle.current
     val material = style == ru.muz.settings.AppStyle.MATERIAL_YOU
     val minimal = style == ru.muz.settings.AppStyle.MINIMAL
+    if (backdrop != null) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            TransportLayout(
+                { PlaybackTimeline(state, onSeek, remaining = true, label = label) },
+                { PlayerTransport(state, onPlayPause, onPrevious, onNext, onShuffle, onRepeat,
+                    accented = accentControls || !lyricsActive) },
+            )
+            Row(Modifier.width(232.dp).glass(backdrop, RoundedCornerShape(50), corner = 26.dp)
+                .padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                DockIcon(Icons.Rounded.Lyrics, "Текст", lyricsActive, onLyrics, Modifier.weight(1f))
+                DockIcon(Icons.Rounded.Image, "Обложка", !lyricsActive, onCover, Modifier.weight(1f))
+                DockIcon(Icons.Rounded.QueueMusic, "Очередь", false, onQueue, Modifier.weight(1f))
+            }
+        }
+        return
+    }
     val shape = RoundedCornerShape(if (minimal) 0.dp else if (material) 24.dp else 32.dp)
     val panel = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 10.dp)
         .then(
-            if (backdrop != null) Modifier.glass(backdrop, shape, corner = 32.dp)
-            else if (minimal) Modifier.background(AppBackground)
+            if (minimal) Modifier.background(AppBackground)
             else if (material) Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
             else Modifier.shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.22f))
                 .clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)),
@@ -213,7 +232,7 @@ internal fun ModernLyricsDock(
 }
 
 @Composable
-private fun DockIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, active: Boolean, onClick: () -> Unit) {
+private fun DockIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, active: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val background by androidx.compose.animation.animateColorAsState(
         if (active) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0f),
         tween(playerTransitionDuration(220)),
@@ -225,7 +244,7 @@ private fun DockIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, titl
         label = "dock-tint",
     )
     Box(
-        Modifier.size(44.dp).clip(CircleShape)
+        modifier.height(48.dp).width(48.dp).clip(CircleShape)
             .background(background)
             .semantics { selected = active }
             .clickable(role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),

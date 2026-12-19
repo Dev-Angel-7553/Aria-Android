@@ -474,7 +474,7 @@ internal fun FullPlayerScreen(
                     }
                 },
                 onShow = { touches++ },
-                scrim = false,
+                scrim = glassStyle && showLyrics,
             ) {
                 Box(Modifier.onSizeChanged { if (it.height > 0) dockHeightPx = it.height }) {
                     ModernLyricsDock(
