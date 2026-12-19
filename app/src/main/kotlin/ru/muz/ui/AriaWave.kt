@@ -40,6 +40,9 @@ import ru.muz.yandex.YandexClient
 internal enum class AriaWaveMode(val title: String, val description: String) {
     MIX("Мой микс", "Треки из вашей коллекции с упором на то, что давно не звучало."),
     REDISCOVER("Давно не слушал", "Треки, которых не было в истории прослушивания за последние 7 дней."),
+    DISCOVERY("Открытия", "Рекомендации и чарты без песен из коллекции и недавней истории."),
+    INFINITY("Без конца", "Начинаем с коллекции и рекомендаций. Онлайн очередь пополняется по последнему треку."),
+    OBSESSION("На повторе", "Впереди песни, которые вы часто включали и слушали подолгу."),
     OFFLINE("Скачанное", "Только полностью сохранённые треки, которые есть в коллекции."),
 }
 
@@ -52,6 +55,7 @@ internal fun makeAriaWave(
     hideExplicit: Boolean,
     mode: AriaWaveMode,
     random: Random = Random.Default,
+    weights: Map<String, Int> = emptyMap(),
 ): List<YandexClient.Track> {
     fun id(track: YandexClient.Track) = track.id.substringBefore(':')
     fun artists(track: YandexClient.Track) = track.artists.map { it.name }.ifEmpty { listOf(track.artist) }
@@ -64,9 +68,17 @@ internal fun makeAriaWave(
     val candidates = tracks.asSequence().filter { track ->
         val id = id(track)
         id.isNotBlank() && (!hideExplicit || !track.explicit) && (availableIds == null || id in availableIds) &&
-            (savedIds == null || id in savedIds) && (mode != AriaWaveMode.REDISCOVER || id !in recentIds)
+            (savedIds == null || id in savedIds) && (mode != AriaWaveMode.REDISCOVER && mode != AriaWaveMode.DISCOVERY || id !in recentIds)
     }.distinctBy(::id).toList().shuffled(random)
-        .sortedBy { (if (id(it) in previousIds) 2 else 0) + if (id(it) in recentIds) 1 else 0 }
+        .sortedBy {
+            val weight = weights[id(it)] ?: 0
+            val penalty = (if (id(it) in previousIds) 2 else 0) + if (id(it) in recentIds) 1 else 0
+            when (mode) {
+                AriaWaveMode.OBSESSION -> -weight * 4 + penalty
+                AriaWaveMode.MIX, AriaWaveMode.INFINITY -> penalty * 2 - weight.coerceAtMost(1)
+                else -> penalty
+            }
+        }
         .map { it to artists(it) }.toMutableList()
     val result = mutableListOf<YandexClient.Track>()
     var last = emptySet<String>()

@@ -657,8 +657,18 @@ fun MusicApp(
                         libraryPlaylists.filter { it.tracks.isEmpty() }.shuffled().take(12).flatMap { playlist ->
                             librarySnapshotStore.readPlaylist(playlist.id)
                         }
+                    val collection = favorites + libraryTracks
+                    val pool = when (mode) {
+                        AriaWaveMode.DISCOVERY -> {
+                            val ids = collection.mapTo(hashSetOf()) { it.id.substringBefore(':') }
+                            (wave + chart).filterNot { it.id.substringBefore(':') in ids }
+                        }
+                        AriaWaveMode.INFINITY -> collection + wave
+                        else -> collection
+                    }
                     makeAriaWave(
-                        tracks = favorites + libraryTracks,
+                        tracks = pool,
+                        weights = listeningStats.listeningWeights(),
                         recent = listeningStats.recentlyPlayedTrackIds(7),
                         previous = waveHistory.getStringSet(historyKey, emptySet()).orEmpty().toSet(),
                         saved = saved,
@@ -1323,8 +1333,10 @@ fun MusicApp(
         ) {
             lastWaveContinuation = continuation
             waveLoadingMore = true
-            client.stationTracks(playSource.station, continuation).fold(
+            val sessionSource = playSource
+            client.stationTracks(sessionSource.station, continuation).fold(
                 onSuccess = { nextBatch ->
+                    if (!waveSession || playSource !== sessionSource) return@fold
                     val existingIds = queue.mapTo(hashSetOf()) { it.id.substringBefore(':') }
                     val fresh = nextBatch.filter { existingIds.add(it.id.substringBefore(':')) && !(settings.hideExplicit && it.explicit) }
                     fresh.forEach { track ->
@@ -1642,7 +1654,12 @@ fun MusicApp(
                         ariaWaveLoading = ariaWaveLoading,
                         ariaWaveReady = ariaWaveReady,
                         onBuildAriaWave = ::buildAriaWave,
-                        onPlayAriaWave = { index -> playTracks(visibleWave, index, PlaySource.other()) },
+                        onPlayAriaWave = { index ->
+                            val seed = visibleWave.lastOrNull()?.id?.substringBefore(':')
+                            if (ariaWaveMode == AriaWaveMode.INFINITY && online && account?.hasPlus != false && seed != null) {
+                                playTracks(visibleWave, index, PlaySource.station("track:$seed"), isWave = true)
+                            } else playTracks(visibleWave, index, PlaySource.other())
+                        },
                         onPlayStatTracks = { list, index ->
                             playTracks(
                                 list.map {

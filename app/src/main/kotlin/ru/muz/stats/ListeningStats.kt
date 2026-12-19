@@ -145,6 +145,20 @@ class ListeningStats(
     }
 
     @Synchronized
+    fun listeningWeights(): Map<String, Int> {
+        load()
+        return tracks.entries.associate { (id, acc) ->
+            // Estimate interest from repeated plays and time spent, without logging individual skips.
+            val average = acc.ms / acc.starts.coerceAtLeast(1)
+            id.substringBefore(':') to when {
+                acc.starts >= 2 && average < 15000L -> -2
+                average >= 45000L -> acc.starts.coerceIn(1, 10)
+                else -> 0
+            }
+        }
+    }
+
+    @Synchronized
     fun recentlyPlayedTrackIds(days: Int): Set<String> {
         load()
         val cutoff = clock.epochDay() - days.coerceAtLeast(1) + 1
