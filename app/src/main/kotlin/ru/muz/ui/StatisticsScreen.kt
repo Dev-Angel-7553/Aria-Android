@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.ensureActive
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -105,6 +106,7 @@ internal fun StatisticsScreen(
     stats: ListeningStatsSnapshot,
     padding: PaddingValues,
     source: ListeningStats? = null,
+    historyClient: ru.muz.yandex.YandexClient? = null,
     onPlayTracks: (List<TrackStat>, Int) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
@@ -112,6 +114,19 @@ internal fun StatisticsScreen(
     var period by rememberSaveable { mutableStateOf(StatsPeriod.WEEK) }
     var refresh by remember { mutableIntStateOf(0) }
     val data = remember(stats, period, refresh, source) { source?.period(period) ?: PeriodStats(period) }
+    var includeHistory by remember(historyClient) { mutableStateOf(false) }
+    var history by remember(historyClient) { mutableStateOf<ru.muz.yandex.YandexClient.YearHistory?>(null) }
+    var status by remember(historyClient) { mutableStateOf("") }
+    LaunchedEffect(includeHistory, historyClient) {
+        history = null
+        if (!includeHistory || historyClient == null) return@LaunchedEffect
+        status = "Загружаем историю…"
+        val response = historyClient.yearHistory()
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        history = response.getOrNull()
+        status = if (response.isFailure) "История недоступна. Выключите и включите ещё раз."
+            else "За этот период Яндекс не вернул треков"
+    }
     var confirmReset by remember { mutableStateOf(false) }
     var share by remember { mutableStateOf(false) }
     LazyColumn(
@@ -135,6 +150,29 @@ internal fun StatisticsScreen(
             ) {
                 StatsPeriod.entries.forEach { value ->
                     item { FilterChip(selected = period == value, onClick = { period = value }, label = { Text(value.title()) }) }
+                }
+            }
+        }
+        if (period == StatsPeriod.YEAR) item {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Добавить историю Яндекс Музыки", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    androidx.compose.material3.Switch(checked = includeHistory, onCheckedChange = { includeHistory = it }, enabled = historyClient != null)
+                }
+                Text(if (historyClient == null) "Для загрузки войдите в Яндекс Музыку"
+                    else "Итоги Aria за 365 дней. История Яндекса показывается отдельно, без двойного учёта.", color = SoftText, fontSize = 13.sp)
+                if (includeHistory) {
+                    val snapshot = history
+                    if (snapshot == null) Text(status, modifier = Modifier.padding(vertical = 8.dp))
+                    else {
+                        val fmt = java.time.format.DateTimeFormatter.ofPattern("dd.MM.yy")
+                        Text("Яндекс · ${snapshot.first.format(fmt)} — ${snapshot.last.format(fmt)}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                        Text("Дней с записями · ${snapshot.days}   Разных треков · ${snapshot.distinct}", color = SoftText)
+                        snapshot.top.forEach { (song, n) ->
+                            Text("${song.title} — ${song.artist}  ×$n", modifier = Modifier.padding(vertical = 4.dp))
+                        }
+                        Text("Частота в доступной части истории. Время прослушивания не передаётся.", color = SoftText, fontSize = 13.sp)
+                    }
                 }
             }
         }

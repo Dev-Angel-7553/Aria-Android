@@ -7,6 +7,20 @@ import org.junit.Test
 
 class ListeningStatsTest {
     @Test
+    fun calendarSeparatesLeapDayFromMarch() {
+        val clock = MutableClock(day = java.time.LocalDate.parse("2024-02-29").toEpochDay(), hour = 12)
+        val stats = ListeningStats(MemoryStore(), clock)
+        stats.addListening(60000, "1", "First", "A")
+        clock.day++
+        stats.addListening(90000, "2", "Second", "B")
+        val months = stats.calendar()
+        assertEquals(listOf("B", "A"), months.map { it.artist })
+        assertEquals(29, months.last().daily.size)
+        assertEquals(60000L, months.last().daily.last())
+        assertEquals("2", months.first().track?.id)
+    }
+
+    @Test
     fun `aggregates listening by day hour artist and track`() {
         val store = MemoryStore()
         val clock = MutableClock(day = 100, hour = 2)

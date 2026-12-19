@@ -491,6 +491,45 @@ class YandexClient(
         )
     }
 
+    data class YearHistory(val first: java.time.LocalDate, val last: java.time.LocalDate,
+        val days: Int, val distinct: Int, val top: List<Pair<Track, Int>>)
+
+    suspend fun yearHistory(today: java.time.LocalDate = java.time.LocalDate.now()): Result<YearHistory?> = runCatching {
+        val tabs = apiGet("music-history", query = mapOf("fullModelsCount" to "50"))
+            .resultObject().array("historyTabs") ?: error("История недоступна")
+        val dates = sortedSetOf<java.time.LocalDate>()
+        val counts = mutableMapOf<String, Int>()
+        val models = mutableMapOf<String, Track>()
+        for (tab in tabs) {
+            val day = tab.asObject() ?: continue
+            val date = runCatching { java.time.LocalDate.parse(day.string("date") ?: "") }.getOrNull() ?: continue
+            if (date > today || date < today.minusDays(364)) continue
+            for (group in day.array("items").orEmpty()) {
+                for (entry in group.asObject()?.array("tracks").orEmpty()) {
+                    val item = entry.asObject() ?: continue
+                    if (item.string("type") != "track") continue
+                    val data = item.obj("data") ?: continue
+                    val track = data.obj("fullModel")?.asTrack()
+                    val id = (data.obj("itemId")?.string("trackId") ?: track?.id)?.substringBefore(':') ?: continue
+                    if (id.isBlank()) continue
+                    if (track != null) models[id] = track
+                    dates.add(date)
+                    counts[id] = (counts[id] ?: 0) + 1
+                }
+            }
+        }
+        if (dates.isEmpty()) return@runCatching null
+        val top = counts.entries.sortedByDescending { it.value }.take(5)
+        val missing = top.map { it.key }.filterNot { it in models }
+        if (missing.isNotEmpty()) {
+            runCatching { fetchTrackChunk(missing, hashSetOf()) }.getOrNull()?.values?.forEach {
+                models[it.id.substringBefore(':')] = it
+            }
+        }
+        YearHistory(dates.first(), dates.last(), dates.size, counts.size,
+            top.mapNotNull { (id, count) -> models[id]?.let { it to count } })
+    }
+
     suspend fun searchTracks(query: String): Result<List<Track>> = search(query).map { it.tracks }
 
     suspend fun albumTracks(album: Album): Result<List<Track>> = runCatching {

@@ -1647,6 +1647,7 @@ fun MusicApp(
                         account = account,
                         stats = statsSnapshot,
                         statsSource = listeningStats,
+                        historyClient = api,
                         waveSubtitle = waveSettingsLabel(settings),
                         onWaveSettings = { showWaveSettings = true },
                         ariaWaveMode = ariaWaveMode,

@@ -108,6 +108,7 @@ internal fun MainShell(
     showMiniPlayerProgress: Boolean,
     account: YandexClient.Account?,
     stats: ListeningStatsSnapshot,
+    historyClient: YandexClient? = null,
     statsSource: ru.muz.stats.ListeningStats? = null,
     waveSubtitle: String = "",
     onWaveSettings: () -> Unit = {},
@@ -238,7 +239,7 @@ internal fun MainShell(
                 onAlbum,
                 onArtist,
             )
-            MainTab.STATS -> StatisticsScreen(stats = stats, padding = padding, source = statsSource, onPlayTracks = onPlayStatTracks)
+            MainTab.STATS -> StatisticsScreen(stats = stats, padding = padding, source = statsSource, historyClient = historyClient, onPlayTracks = onPlayStatTracks)
             MainTab.ARIA_WAVE -> AriaWaveScreen(
                 padding, ariaWaveMode, ariaWaveTracks, ariaWaveLoading, ariaWaveReady, compact, listScalePercent,
                 onSettings, onBuildAriaWave, onPlayAriaWave, onTrackMore,

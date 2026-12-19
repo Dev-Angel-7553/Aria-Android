@@ -12,6 +12,21 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class YandexClientFallbackTest {
+    @Test
+    fun historyCountsOnlyDatedTracksInTheWindow() = runBlocking {
+        val entry = """{"type":"track","data":{"itemId":{"trackId":"1"},"fullModel":{"id":"1","title":"One"}}}"""
+        val client = libraryClient {
+            assertEquals("/music-history", it.url.encodedPath)
+            200 to """{"result":{"historyTabs":[
+                {"date":"2026-12-19","items":[{"tracks":[$entry,$entry]}]},
+                {"date":"2025-12-19","items":[{"tracks":[$entry]}]},
+                {"date":"bad","items":[{"tracks":[$entry]}]}]}}"""
+        }
+        val value = client.yearHistory(java.time.LocalDate.parse("2026-12-19")).getOrThrow()!!
+        assertEquals(1, value.days)
+        assertEquals(2, value.top.single().second)
+    }
+
     private fun libraryClient(
         pause: suspend (Long) -> Unit = {},
         tracks: (okhttp3.Request) -> Pair<Int, String>,
