@@ -10,6 +10,12 @@ import ru.muz.settings.AppTab
 import ru.muz.yandex.YandexClient
 
 class AriaWaveTest {
+    @Test fun smartMixRespectsArtistAndDuration() {
+        val songs = listOf(track("1", "Дора"), track("2","B"), track("3","Дора")).map { it.copy(durationMs = 120000) }
+        val mix = smartMix("«Дора» на 3 минуты", songs, emptySet(), emptySet(), emptyMap(), emptyMap())
+        assertEquals(listOf("Дора"), mix.map { it.artist })
+    }
+
     @Test fun energyExcludesUnknownAndSlowTracks() {
         val songs = listOf(track("1:3", "A"), track("2","B"), track("3","C"))
         val result = makeAriaWave(songs, emptySet(), emptySet(), emptySet(), null, false,

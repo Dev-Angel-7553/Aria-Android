@@ -1722,8 +1722,27 @@ fun MusicApp(
                         onSettings = { showSettings = true },
                         onPlaylist = ::openPlaylist,
                         onOpenLiked = ::openLiked,
-                        onSearch = { query, byLyrics ->
-                            if (byLyrics) {
+                        onSearch = { query, queryMode ->
+                            if (queryMode == QueryMode.MIX) {
+                                val prefix = "${account?.uid}/audio/"
+                                val songs = liked + playlists.flatMap { it.tracks }
+                                val clean = settings.hideExplicit
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        val matches = withContext(Dispatchers.IO) {
+                                            val analysis = waveHistory.all.entries.filter { it.key.startsWith(prefix) }
+                                                .associate { it.key.removePrefix(prefix) to (it.value as? Int ?: 0) }
+                                            smartMix(query, songs.filterNot { clean && it.explicit }, listeningStats.recentlyPlayedTrackIds(7),
+                                                AudioCache.savedTrackIds(context), listeningStats.listeningWeights(), analysis)
+                                        }
+                                        searchResults = YandexClient.SearchResults(tracks = matches)
+                                        if (matches.isEmpty()) toast("Нет подходящих песен. Попробуйте другой запрос")
+                                    } finally { busy = false }
+                                }
+                                return@MainShell
+                            }
+                            if (queryMode == QueryMode.LYRICS) {
                                 val repo = lyricsRepository ?: return@MainShell
                                 busy = true
                                 scope.launch {

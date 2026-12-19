@@ -129,7 +129,7 @@ internal fun MainShell(
     onUploadMusic: () -> Unit = {},
     onSettings: () -> Unit,
     onPlaylist: (YandexClient.Playlist) -> Unit,
-    onSearch: (String, Boolean) -> Unit,
+    onSearch: (String, QueryMode) -> Unit,
     onOpenLiked: () -> Unit,
     onPlayLiked: (Int) -> Unit,
     onPlayLibrary: (List<YandexClient.Track>, Int) -> Unit,
@@ -558,7 +558,7 @@ private fun SearchScreen(
     busy: Boolean,
     padding: PaddingValues,
     onSettings: () -> Unit,
-    onSearch: (String, Boolean) -> Unit,
+    onSearch: (String, QueryMode) -> Unit,
     onPlaylist: (YandexClient.Playlist) -> Unit,
     onPlay: (Int) -> Unit,
     onTrackMore: (YandexClient.Track) -> Unit,
@@ -585,7 +585,7 @@ private fun SearchScreen(
             .apply()
     }
     val focusManager: FocusManager = LocalFocusManager.current
-    var byLyrics by remember { mutableStateOf(false) }
+    var queryMode by remember { mutableStateOf(QueryMode.CATALOG) }
     fun submitSearch(raw: String) {
         val value = raw.trim()
         if (value.isBlank()) return
@@ -593,7 +593,7 @@ private fun SearchScreen(
         val updated = listOf(value) + recentQueries.filterNot { it.equals(value, ignoreCase = true) }
         recentQueries = updated.take(keepSearchHistory.coerceAtLeast(0))
         persistHistory(recentQueries)
-        onSearch(value, byLyrics)
+        onSearch(value, queryMode)
         focusManager.clearFocus()
     }
     LazyColumn(
@@ -626,8 +626,16 @@ private fun SearchScreen(
             )
         }
         item {
-            FilterChip(selected = byLyrics, onClick = { byLyrics = !byLyrics },
-                label = { Text("По скачанным текстам песен") }, modifier = Modifier.padding(horizontal = 20.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { FilterChip(selected = queryMode == QueryMode.LYRICS,
+                    onClick = { queryMode = if (queryMode == QueryMode.LYRICS) QueryMode.CATALOG else QueryMode.LYRICS },
+                    label = { Text("По скачанным текстам песен") }) }
+                item { FilterChip(selected = queryMode == QueryMode.MIX,
+                    onClick = { queryMode = if (queryMode == QueryMode.MIX) QueryMode.CATALOG else QueryMode.MIX },
+                    label = { Text("Собрать микс") }) }
+            }
+            if (queryMode == QueryMode.MIX) Text("Из коллекции · до 30 песен. Попробуйте «давно не слушал», «для бега на 20 минут» или имя артиста в кавычках. Темп доступен после прослушивания.",
+                modifier = Modifier.padding(horizontal = 20.dp), color = SoftText)
         }
         if (recentQueries.isNotEmpty() && query.isBlank()) {
             item {
