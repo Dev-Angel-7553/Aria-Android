@@ -171,12 +171,15 @@ internal fun Modifier.glass(
     if (LocalHighContrast.current) return this.background(surface, shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape)
     val dark = surface.luminance() < 0.4f
     val tint = if (dark) Color(0xFF16161A) else Color.White
-    val light by LocalGlassLight.current
+    val lightState = LocalGlassLight.current
     val anchor = remember { GlassAnchor() }
     val sdk = Build.VERSION.SDK_INT
     val live = backdrop != null && sdk >= Build.VERSION_CODES.S
+    val lens = remember(live) {
+        if (live && sdk >= 33) runCatching { RuntimeShader(LENS) }.getOrNull() else null
+    }
     return this
-        .shadow(if (dark) 14.dp else 10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.28f))
+        .shadow(if (dark) 9.dp else 6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.28f))
         .onGloballyPositioned { coords ->
             anchor.coordinates = coords
             val position = coords.positionInRoot()
@@ -191,19 +194,19 @@ internal fun Modifier.glass(
             val radius = (corner?.toPx() ?: (minOf(size.width, size.height) / 2f)).coerceAtMost(minOf(size.width, size.height) / 2f)
             val layer = if (live) obtainGraphicsLayer() else null
             if (layer != null) {
-                val blur = (6f + 9f * strength).dp.toPx()
+                val blur = (6f + 7f * strength).dp.toPx()
                 val saturate = ColorMatrix().apply { setSaturation(1.12f) }
                 val blurred = RenderEffect.createColorFilterEffect(
                     ColorMatrixColorFilter(saturate),
                     RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP),
                 )
-                layer.renderEffect = if (sdk >= Build.VERSION_CODES.TIRAMISU) {
-                    val shader = RuntimeShader(LENS)
+                layer.renderEffect = if (sdk >= Build.VERSION_CODES.TIRAMISU && lens != null) {
+                    val shader = lens
                     shader.setFloatUniform("size", size.width, size.height)
                     shader.setFloatUniform("radius", radius)
-                    shader.setFloatUniform("band", (9f + 9f * strength).dp.toPx().coerceAtMost(minOf(size.width, size.height) / 2f))
-                    shader.setFloatUniform("bend", (3f + 8f * strength).dp.toPx())
-                    shader.setFloatUniform("chroma", (0.18f + 0.65f * strength).dp.toPx())
+                    shader.setFloatUniform("band", (6f + 7f * strength).dp.toPx().coerceAtMost(minOf(size.width, size.height) / 2f))
+                    shader.setFloatUniform("bend", (2f + 5f * strength).dp.toPx())
+                    shader.setFloatUniform("chroma", (0.12f + 0.35f * strength).dp.toPx())
                     shader.setFloatUniform("zoom", 0.994f - 0.014f * strength)
                     RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"), blurred).asComposeRenderEffect()
                 } else {
@@ -226,13 +229,13 @@ internal fun Modifier.glass(
                         val dy = -origin.y
                         layer.record { translate(dx, dy) { drawLayer(backdrop.layer) } }
                         drawLayer(layer)
-                        drawRect(tint.copy(alpha = (if (dark) 0.32f else 0.40f) + 0.20f * strength + 0.06f * pressed))
+                        drawRect(tint.copy(alpha = (if (dark) 0.28f else 0.34f) + 0.16f * strength + 0.06f * pressed))
                     } else {
                         drawRect(tint.copy(alpha = 0.93f))
                     }
                     drawRect(
                         Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = if (dark) 0.05f else 0.12f), Color.Transparent),
+                            listOf(Color.White.copy(alpha = if (dark) 0.10f else 0.16f), Color.Transparent),
                             endY = size.height * 0.35f,
                         ),
                     )
@@ -242,9 +245,11 @@ internal fun Modifier.glass(
                             listOf(Color.Transparent, Color.Black.copy(alpha = if (dark) 0.22f else 0.10f)),
                             startY = size.height * 0.55f,
                         ),
-                        style = Stroke(5.dp.toPx()),
+                        style = Stroke(2.dp.toPx()),
                     )
                 }
+                // Keep sensor reads in draw, outside composition and the shader cache.
+                val light = lightState.value
                 val start = Offset(size.width * (0.18f - 0.35f * light.x), size.height * (0f - 0.4f * light.y))
                 val end = Offset(size.width * (0.82f - 0.35f * light.x), size.height * (1f - 0.4f * light.y))
                 val rim = Brush.linearGradient(
@@ -265,6 +270,13 @@ internal fun Modifier.glass(
                         Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.Transparent, Color.White.copy(alpha = 0.08f)), start = start, end = end),
                         style = Stroke((3f + 2f * strength).dp.toPx()),
                     )
+                }
+                clipPath(path) {
+                    val focus = Offset(size.width * (0.32f + 0.46f * light.x), size.height * 0.04f)
+                    drawPath(path, Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = 0.20f + 0.12f * pressed), Color.Transparent),
+                        center = focus, radius = (size.width * 0.44f).coerceAtLeast(1f)
+                    ), style = Stroke(3.dp.toPx()))
                 }
                 drawPath(path, rim, style = Stroke((1.1f + 0.6f * pressed).dp.toPx()))
                 if (!dark) drawPath(path, Color.Black.copy(alpha = 0.06f), style = Stroke(0.6.dp.toPx()))
