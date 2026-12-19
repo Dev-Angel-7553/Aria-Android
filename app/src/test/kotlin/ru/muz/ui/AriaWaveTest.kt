@@ -10,6 +10,13 @@ import ru.muz.settings.AppTab
 import ru.muz.yandex.YandexClient
 
 class AriaWaveTest {
+    @Test fun energyExcludesUnknownAndSlowTracks() {
+        val songs = listOf(track("1:3", "A"), track("2","B"), track("3","C"))
+        val result = makeAriaWave(songs, emptySet(), emptySet(), emptySet(), null, false,
+            AriaWaveMode.ENERGY, analysis = mapOf("1" to 12001, "2" to 9001))
+        assertEquals(listOf("1:3"), result.map { it.id })
+    }
+
     @Test
     fun betaTabIsOffByDefault() {
         assertFalse(AppTab.ARIA_WAVE in AppSettings().tabs)

@@ -637,7 +637,22 @@ fun MusicApp(
         if (settings.hideExplicit) ariaWaveTracks.filterNot { it.explicit } else ariaWaveTracks
     }
 
-    fun buildAriaWave(mode: AriaWaveMode) {
+    LaunchedEffect(player.mediaId, player.isPlaying, settings.privateSession, account?.uid) {
+        val uid = account?.uid ?: return@LaunchedEffect
+        if (!player.isPlaying || settings.privateSession || player.mediaId.isBlank()) return@LaunchedEffect
+        val key = "$uid/audio/${player.mediaId.substringBefore(':')}"
+        kotlinx.coroutines.delay(10500)
+        repeat(5) {
+            val reading = ru.muz.player.AudioPulse.reading
+            if (reading != null && reading.bpm > 0) {
+                waveHistory.edit().putInt(key, reading.bpm * 100 + reading.key + 1).apply()
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(2000)
+        }
+    }
+
+    fun buildAriaWave(mode: AriaWaveMode, novelty: Int) {
         if (ariaWaveLoading) return
         val oldMode = ariaWaveMode
         ariaWaveMode = mode
@@ -663,12 +678,31 @@ fun MusicApp(
                             val ids = collection.mapTo(hashSetOf()) { it.id.substringBefore(':') }
                             (wave + chart).filterNot { it.id.substringBefore(':') in ids }
                         }
-                        AriaWaveMode.INFINITY -> collection + wave
+                        AriaWaveMode.UNDERGROUND -> {
+                            val ids = (collection + chart).mapTo(hashSetOf()) { it.id.substringBefore(':') }
+                            wave.filterNot { it.id.substringBefore(':') in ids }
+                        }
+                        AriaWaveMode.INFINITY -> {
+                            val ids = collection.mapTo(hashSetOf()) { it.id.substringBefore(':') }
+                            val fresh = (wave + chart).distinctBy { it.id.substringBefore(':') }.filter {
+                                it.id.substringBefore(':') !in ids && (!hideExplicit || !it.explicit) &&
+                                    (!restricted || it.id.substringBefore(':') in available)
+                            }.shuffled()
+                            val familiar = collection.distinctBy { it.id.substringBefore(':') }.shuffled()
+                            val count = minOf(fresh.size, maxOf(novelty * 30 / 100, 30 - familiar.size))
+                            fresh.take(count) + familiar.take(30 - count)
+                        }
                         else -> collection
                     }
                     makeAriaWave(
                         tracks = pool,
                         weights = listeningStats.listeningWeights(),
+                        analysis = if (mode in listOf(AriaWaveMode.DJ, AriaWaveMode.NIGHT, AriaWaveMode.ENERGY)) {
+                            val prefix = "$accountUid/audio/"
+                            waveHistory.all.entries.filter { it.key.startsWith(prefix) }.associate {
+                                it.key.removePrefix(prefix) to (it.value as? Int ?: 0)
+                            }
+                        } else emptyMap(),
                         recent = listeningStats.recentlyPlayedTrackIds(7),
                         previous = waveHistory.getStringSet(historyKey, emptySet()).orEmpty().toSet(),
                         saved = saved,

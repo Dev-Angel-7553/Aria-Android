@@ -116,7 +116,7 @@ internal fun MainShell(
     ariaWaveTracks: List<YandexClient.Track>,
     ariaWaveLoading: Boolean,
     ariaWaveReady: Boolean,
-    onBuildAriaWave: (AriaWaveMode) -> Unit,
+    onBuildAriaWave: (AriaWaveMode, Int) -> Unit,
     onPlayAriaWave: (Int) -> Unit,
     onPlayStatTracks: (List<ru.muz.stats.TrackStat>, Int) -> Unit = { _, _ -> },
     update: AppRelease? = null,

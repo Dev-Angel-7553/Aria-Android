@@ -43,6 +43,10 @@ internal enum class AriaWaveMode(val title: String, val description: String) {
     DISCOVERY("Открытия", "Рекомендации и чарты без песен из коллекции и недавней истории."),
     INFINITY("Без конца", "Начинаем с коллекции и рекомендаций. Онлайн очередь пополняется по последнему треку."),
     OBSESSION("На повторе", "Впереди песни, которые вы часто включали и слушали подолгу."),
+    DJ("Aria DJ", "Соседние треки подбираются по близости темпа и тональности. Оценки появляются во время прослушивания."),
+    NIGHT("Ночной драйв", "Более спокойная часть коллекции · до 105 BPM по оценке Aria."),
+    ENERGY("Энергия", "Быстрые треки из коллекции · от 120 BPM по оценке Aria."),
+    UNDERGROUND("Вне чартов", "Рекомендации за пределами вашей коллекции и текущего чарта."),
     OFFLINE("Скачанное", "Только полностью сохранённые треки, которые есть в коллекции."),
 }
 
@@ -56,6 +60,7 @@ internal fun makeAriaWave(
     mode: AriaWaveMode,
     random: Random = Random.Default,
     weights: Map<String, Int> = emptyMap(),
+    analysis: Map<String, Int> = emptyMap(),
 ): List<YandexClient.Track> {
     fun id(track: YandexClient.Track) = track.id.substringBefore(':')
     fun artists(track: YandexClient.Track) = track.artists.map { it.name }.ifEmpty { listOf(track.artist) }
@@ -67,7 +72,14 @@ internal fun makeAriaWave(
     val savedIds = if (mode == AriaWaveMode.OFFLINE) saved.ids() else null
     val candidates = tracks.asSequence().filter { track ->
         val id = id(track)
-        id.isNotBlank() && (!hideExplicit || !track.explicit) && (availableIds == null || id in availableIds) &&
+        val bpm = (analysis[id] ?: 0) / 100
+        val match = when (mode) {
+            AriaWaveMode.NIGHT -> bpm in 1..105
+            AriaWaveMode.ENERGY -> bpm >= 120
+            AriaWaveMode.DJ -> bpm > 0
+            else -> true
+        }
+        match && id.isNotBlank() && (!hideExplicit || !track.explicit) && (availableIds == null || id in availableIds) &&
             (savedIds == null || id in savedIds) && (mode != AriaWaveMode.REDISCOVER && mode != AriaWaveMode.DISCOVERY || id !in recentIds)
     }.distinctBy(::id).toList().shuffled(random)
         .sortedBy {
@@ -84,6 +96,20 @@ internal fun makeAriaWave(
     var last = emptySet<String>()
     var penultimate = emptySet<String>()
     while (candidates.isNotEmpty() && result.size < 30) {
+        if (mode == AriaWaveMode.DJ && result.isNotEmpty()) {
+            val prev = analysis.getValue(id(result.last()))
+            candidates.sortBy { (song, _) ->
+                val nextCode = analysis.getValue(id(song))
+                val delta = kotlin.math.abs(prev % 100 - nextCode % 100) % 12
+                val harmony = when {
+                    prev % 100 == 0 || nextCode % 100 == 0 -> 4
+                    delta == 0 -> 0
+                    delta == 5 || delta == 7 -> 1
+                    else -> 5
+                }
+                kotlin.math.abs(prev / 100 - nextCode / 100) + harmony
+            }
+        }
         // Relax the two-track gap before allowing the same performer twice in a row.
         val next = candidates.indexOfFirst { (_, names) -> names.none { it in last || it in penultimate } }
             .takeIf { it >= 0 } ?: candidates.indexOfFirst { (_, names) -> names.none { it in last } }.coerceAtLeast(0)
@@ -122,10 +148,11 @@ internal fun AriaWaveScreen(
     compact: Boolean,
     listScale: Int,
     onSettings: () -> Unit,
-    onGenerate: (AriaWaveMode) -> Unit,
+    onGenerate: (AriaWaveMode, Int) -> Unit,
     onPlay: (Int) -> Unit,
     onTrackMore: (YandexClient.Track) -> Unit,
 ) {
+    val novelty = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(40) }
     LazyColumn(contentPadding = padding) {
         item {
             Column(
@@ -141,11 +168,16 @@ internal fun AriaWaveScreen(
                     AriaWaveMode.entries.forEach { option ->
                         FilterChip(
                             selected = mode == option,
-                            onClick = { onGenerate(option) },
+                            onClick = { onGenerate(option, novelty.intValue) },
                             enabled = !loading,
                             label = { Text(option.title) },
                         )
                     }
+                }
+                if (mode == AriaWaveMode.INFINITY) {
+                    Text("Доля открытий при следующей сборке · ${novelty.intValue}%")
+                    StyledSlider(value = novelty.intValue.toFloat(), valueRange = 0f..100f, steps = 9,
+                        onValueChange = { novelty.intValue = kotlin.math.round(it).toInt() })
                 }
                 val ready = !loading && tracks.isNotEmpty()
                 val scheme = MaterialTheme.colorScheme
@@ -184,10 +216,10 @@ internal fun AriaWaveScreen(
                             Icon(Icons.Rounded.PlayArrow, null)
                             Text("Включить")
                         }
-                        if (generated) OutlinedButton(onClick = { onGenerate(mode) }) {
+                        if (generated) OutlinedButton(onClick = { onGenerate(mode, novelty.intValue) }) {
                             Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp))
                             Text("Пересобрать", modifier = Modifier.padding(start = 4.dp), color = scheme.onPrimaryContainer)
-                        } else Button(onClick = { onGenerate(mode) }) { Text("Собрать") }
+                        } else Button(onClick = { onGenerate(mode, novelty.intValue) }) { Text("Собрать") }
                     }
                 }
                 if (generated && tracks.isEmpty() && !loading) Text("Для этой подборки пока нет треков.", color = SoftText)
