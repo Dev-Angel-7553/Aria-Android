@@ -102,8 +102,8 @@ fun MusicApp(
     val screenStates = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val navMemory = remember { NavMemory() }
     val player by playback.state.collectAsState()
-    LaunchedEffect(settings.eqBands, settings.crossfadeSeconds) {
-        ru.muz.player.AudioEffects.apply(settings.eqBands, settings.crossfadeSeconds)
+    LaunchedEffect(settings.eqBands, settings.crossfadeSeconds, settings.stereoWidth, settings.peakQ) {
+        ru.muz.player.AudioEffects.apply(settings.eqBands, settings.crossfadeSeconds, settings.stereoWidth, settings.peakQ)
     }
     LaunchedEffect(player.coverUrl, settings.trackColors) {
         if (!settings.trackColors) {

@@ -25,10 +25,18 @@ object AudioEffects {
     @Volatile var version: Int = 0
         private set
 
-    fun apply(bands: List<Int>, crossfadeSeconds: Int) {
+    @Volatile var width = 1.0
+        private set
+    @Volatile var q = 1.0
+        private set
+
+    fun apply(bands: List<Int>, crossfadeSeconds: Int, stereoWidth: Int = 100, peakQ: Int = 10) {
+        width = stereoWidth.coerceIn(0, 150) / 100.0
+        val nextQ = peakQ.coerceIn(5, 30) / 10.0
         val next = IntArray(FREQUENCIES.size) { bands.getOrElse(it) { 0 }.coerceIn(-MAX_GAIN_DB, MAX_GAIN_DB) }
         crossfadeMs = crossfadeSeconds.coerceIn(0, 12) * 1000L
-        if (next.contentEquals(this.bands)) return
+        if (next.contentEquals(this.bands) && nextQ == q) return
+        q = nextQ
         this.bands = next
         version++
     }
@@ -134,7 +142,7 @@ internal class EffectsProcessor : BaseAudioProcessor() {
                     when (band) {
                         0 -> lowShelf(rate, f, gains[band].toDouble())
                         last -> highShelf(rate, f, gains[band].toDouble())
-                        else -> peaking(rate, f, gains[band].toDouble(), 1.0)
+                        else -> peaking(rate, f, gains[band].toDouble(), AudioEffects.q)
                     }
                 }
             }
@@ -146,7 +154,8 @@ internal class EffectsProcessor : BaseAudioProcessor() {
         if (size == 0) return
         refresh()
         val output = replaceOutputBuffer(size)
-        if (!eqOn) {
+        val width = if (channels == 2) AudioEffects.width else 1.0
+        if (!eqOn && width == 1.0) {
             output.put(inputBuffer)
             output.flip()
             return
@@ -160,6 +169,12 @@ internal class EffectsProcessor : BaseAudioProcessor() {
         repeat(frames) {
             for (ch in 0 until channels) {
                 frame[ch] = if (float) inputBuffer.float.toDouble() else inputBuffer.short / 32768.0
+            }
+            if (width != 1.0) {
+                val mid = (frame[0] + frame[1]) * 0.5
+                val side = (frame[0] - frame[1]) * 0.5 * width
+                frame[0] = mid + side
+                frame[1] = mid - side
             }
             for (ch in 0 until channels) {
                 var v = frame[ch]

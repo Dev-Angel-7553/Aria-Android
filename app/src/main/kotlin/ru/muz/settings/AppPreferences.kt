@@ -92,6 +92,8 @@ data class AppSettings(
     val trackColors: Boolean = false,
     val language: String = "system",
     val eqBands: List<Int> = listOf(0, 0, 0, 0, 0),
+    val stereoWidth: Int = 100,
+    val peakQ: Int = 10,
     val crossfadeSeconds: Int = 0,
     val miniCoverTint: Boolean = true,
     val appFont: AppFont = AppFont.SYSTEM,
@@ -205,6 +207,8 @@ class AppPreferences(context: Context) {
             trackColors = prefs.getBoolean("track_colors", false),
             language = prefs.getString("language", null) ?: "system",
             eqBands = prefs.getString("eq_bands", null)?.split(',')?.mapNotNull { it.trim().toIntOrNull()?.coerceIn(-12, 12) }?.takeIf { it.size == 5 } ?: listOf(0, 0, 0, 0, 0),
+            stereoWidth = prefs.getInt("stereo_width", 100).coerceIn(0, 150),
+            peakQ = prefs.getInt("peak_q", 10).coerceIn(5, 30),
             crossfadeSeconds = prefs.getInt("crossfade_seconds", 0).coerceIn(0, 12),
             miniCoverTint = prefs.getBoolean("mini_cover_tint", true),
             appFont = enumValue(prefs.getString("app_font", null), AppFont.SYSTEM),
@@ -311,6 +315,8 @@ class AppPreferences(context: Context) {
             .putBoolean("track_colors", value.trackColors)
             .putString("language", value.language)
             .putString("eq_bands", value.eqBands.joinToString(","))
+            .putInt("stereo_width", value.stereoWidth)
+            .putInt("peak_q", value.peakQ)
             .putInt("crossfade_seconds", value.crossfadeSeconds)
             .putBoolean("mini_cover_tint", value.miniCoverTint)
             .putString("app_font", value.appFont.name)

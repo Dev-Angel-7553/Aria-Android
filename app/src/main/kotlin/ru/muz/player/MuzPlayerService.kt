@@ -90,7 +90,7 @@ class MuzPlayerService : MediaLibraryService() {
         val prefs = preferences.load()
         stopObservingNormalization = preferences.observeNormalization { applyLoudness(player?.currentMediaItem) }
         ru.muz.i18n.I18n.loadSync(this, prefs.language)
-        AudioEffects.apply(prefs.eqBands, prefs.crossfadeSeconds)
+        AudioEffects.apply(prefs.eqBands, prefs.crossfadeSeconds, prefs.stereoWidth, prefs.peakQ)
         exo.skipSilenceEnabled = prefs.skipSilence
         val startSpeed = prefs.playbackSpeedPercent / 100f
         exo.playbackParameters = androidx.media3.common.PlaybackParameters(startSpeed, if (prefs.speedChangesPitch) startSpeed else 1f)

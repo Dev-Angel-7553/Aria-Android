@@ -76,6 +76,20 @@ internal fun SoundControls(settings: AppSettings, onChange: (AppSettings) -> Uni
             }
         }
 
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+            Text("Ширина стерео · ${settings.stereoWidth}%", fontWeight = FontWeight.SemiBold)
+            StyledSlider(value = settings.stereoWidth.toFloat(), valueRange = 0f..150f, steps = 29,
+                onValueChange = { onChange(settings.copy(stereoWidth = kotlin.math.round(it).toInt())) })
+            Text("Добротность средних полос · Q ${settings.peakQ / 10f}", fontWeight = FontWeight.SemiBold)
+            StyledSlider(value = settings.peakQ.toFloat(), valueRange = 5f..30f, steps = 24,
+                onValueChange = { onChange(settings.copy(peakQ = kotlin.math.round(it).toInt())) })
+            Text("Чем выше Q, тем уже полоса коррекции", color = SoftText, fontSize = 13.sp)
+            if (settings.peakQ != 10 || settings.stereoWidth != 100) {
+                androidx.compose.material3.TextButton(onClick = { onChange(settings.copy(peakQ = 10, stereoWidth = 100)) }) {
+                    Text("Сбросить ширину и Q")
+                }
+            }
+        }
         Spacer(Modifier.height(18.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Text("Плавный переход", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
