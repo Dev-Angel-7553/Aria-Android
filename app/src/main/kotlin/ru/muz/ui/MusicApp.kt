@@ -1302,7 +1302,7 @@ fun MusicApp(
             statsSnapshot = listeningStats.snapshot()
         }
     }
-    LaunchedEffect(player.mediaId, currentTrack, lyricsRepository, showPlayer, showLyrics, lyricsRequestKey) {
+    LaunchedEffect(player.mediaId, currentTrack, lyricsRepository, showPlayer, showLyrics, lyricsRequestKey, settings.romanizeLyrics) {
         val repository = lyricsRepository
         val track = currentTrack
         val generation = ++lyricsGeneration
@@ -1320,7 +1320,10 @@ fun MusicApp(
                 }
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 result.fold(
-                    onSuccess = { lyrics = it },
+                    onSuccess = { original ->
+                        lyrics = if (settings.romanizeLyrics && android.os.Build.VERSION.SDK_INT >= 29)
+                            withContext(Dispatchers.Default) { romanized(original) } else original
+                    },
                     onFailure = { lyricsError = it.message ?: "Текст для этого трека не найден" },
                 )
             } finally {
@@ -1960,3 +1963,12 @@ private fun describeUpload(context: android.content.Context, uri: android.net.Ur
         resolver.openInputStream(uri) ?: error("Не удалось открыть файл")
     }
 }
+
+@androidx.annotation.RequiresApi(29)
+private fun romanized(original: Lyrics): Lyrics = runCatching {
+    val latin = android.icu.text.Transliterator.getInstance("Any-Latin")
+    original.copy(lines = original.lines.map { line ->
+        val words = line.words.map { word -> word.copy(text = latin.transliterate(word.text)) }
+        line.copy(text = latin.transliterate(line.text), words = words)
+    })
+}.getOrDefault(original)

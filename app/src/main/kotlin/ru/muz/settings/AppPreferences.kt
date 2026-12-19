@@ -53,6 +53,7 @@ data class AppSettings(
     val driftArtwork: Boolean = false,
     val playerArtworkPercent: Int = 100,
     val fullPlayerSwipe: Boolean = true,
+    val romanizeLyrics: Boolean = false,
     val showLyricsByDefault: Boolean = false,
     val karaokeFill: Boolean = true,
     val karaokeFillStyle: KaraokeFillStyle = KaraokeFillStyle.SOFT_GLOW,
@@ -168,6 +169,7 @@ class AppPreferences(context: Context) {
             driftArtwork = prefs.getBoolean("drift_artwork", false),
             playerArtworkPercent = prefs.getInt("player_artwork_size", 100).coerceIn(70, 110),
             fullPlayerSwipe = prefs.getBoolean("full_player_swipe", true),
+            romanizeLyrics = prefs.getBoolean("romanize", false),
             showLyricsByDefault = prefs.getBoolean("lyrics_default", false),
             karaokeFill = prefs.getBoolean("karaoke", true),
             karaokeFillStyle = enumValue(prefs.getString("karaoke_style", null), KaraokeFillStyle.SOFT_GLOW),
@@ -276,6 +278,7 @@ class AppPreferences(context: Context) {
             .putBoolean("drift_artwork", value.driftArtwork)
             .putInt("player_artwork_size", value.playerArtworkPercent)
             .putBoolean("full_player_swipe", value.fullPlayerSwipe)
+            .putBoolean("romanize", value.romanizeLyrics)
             .putBoolean("lyrics_default", value.showLyricsByDefault)
             .putBoolean("karaoke", value.karaokeFill)
             .putString("karaoke_style", value.karaokeFillStyle.name)

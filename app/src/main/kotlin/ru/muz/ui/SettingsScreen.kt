@@ -661,6 +661,11 @@ private fun LazyListScope.lyricsSettings(settings: AppSettings, onChange: (AppSe
     }
     item(key = "behavior") {
         SettingsCard("Поведение") {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                SettingSwitch("Транслитерация", "Показывать слова латиницей на устройстве", settings.romanizeLyrics) {
+                    onChange(settings.copy(romanizeLyrics = it))
+                }
+            }
             SettingSwitch("Сразу открывать текст", "При запуске нового трека", settings.showLyricsByDefault) { onChange(settings.copy(showLyricsByDefault = it)) }
             SettingSwitch("Нажатие перематывает к строке", null, settings.lyricsTapToSeek) { onChange(settings.copy(lyricsTapToSeek = it)) }
             SettingSwitch("Следовать за песней", "Возвращается через 3 секунды после прокрутки", settings.lyricsAutoScroll) { onChange(settings.copy(lyricsAutoScroll = it)) }
@@ -673,7 +678,7 @@ private fun LazyListScope.lyricsSettings(settings: AppSettings, onChange: (AppSe
     }
     item(key = "reset") {
         SectionReset("Сбросить экран текста") { defaults ->
-            onChange(settings.copy(showLyricsByDefault = defaults.showLyricsByDefault, karaokeFill = defaults.karaokeFill, karaokeFillStyle = defaults.karaokeFillStyle, karaokeDirection = defaults.karaokeDirection, fadeLyrics = defaults.fadeLyrics, boldActiveLyrics = defaults.boldActiveLyrics, lyricsFontSize = defaults.lyricsFontSize, lyricsLineHeight = defaults.lyricsLineHeight, lyricsHorizontalPadding = defaults.lyricsHorizontalPadding, lyricsActiveScale = defaults.lyricsActiveScale, lyricsTapToSeek = defaults.lyricsTapToSeek, lyricsLineSpacing = defaults.lyricsLineSpacing, lyricsAnchorPercent = defaults.lyricsAnchorPercent, lyricsInactivePercent = defaults.lyricsInactivePercent, lyricsUnsungPercent = defaults.lyricsUnsungPercent, lyricsSungPercent = defaults.lyricsSungPercent, lyricsGlowBlur = defaults.lyricsGlowBlur, lyricsGlowAlpha = defaults.lyricsGlowAlpha, lyricsScrollSpeed = defaults.lyricsScrollSpeed, lyricsAlignment = defaults.lyricsAlignment, lyricsAutoScroll = defaults.lyricsAutoScroll, lyricsOffsetMs = defaults.lyricsOffsetMs))
+            onChange(settings.copy(romanizeLyrics = false, showLyricsByDefault = defaults.showLyricsByDefault, karaokeFill = defaults.karaokeFill, karaokeFillStyle = defaults.karaokeFillStyle, karaokeDirection = defaults.karaokeDirection, fadeLyrics = defaults.fadeLyrics, boldActiveLyrics = defaults.boldActiveLyrics, lyricsFontSize = defaults.lyricsFontSize, lyricsLineHeight = defaults.lyricsLineHeight, lyricsHorizontalPadding = defaults.lyricsHorizontalPadding, lyricsActiveScale = defaults.lyricsActiveScale, lyricsTapToSeek = defaults.lyricsTapToSeek, lyricsLineSpacing = defaults.lyricsLineSpacing, lyricsAnchorPercent = defaults.lyricsAnchorPercent, lyricsInactivePercent = defaults.lyricsInactivePercent, lyricsUnsungPercent = defaults.lyricsUnsungPercent, lyricsSungPercent = defaults.lyricsSungPercent, lyricsGlowBlur = defaults.lyricsGlowBlur, lyricsGlowAlpha = defaults.lyricsGlowAlpha, lyricsScrollSpeed = defaults.lyricsScrollSpeed, lyricsAlignment = defaults.lyricsAlignment, lyricsAutoScroll = defaults.lyricsAutoScroll, lyricsOffsetMs = defaults.lyricsOffsetMs))
         }
     }
 }
