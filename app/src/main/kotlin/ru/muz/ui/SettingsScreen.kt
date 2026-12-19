@@ -772,7 +772,7 @@ private fun SoundProfilePicker(settings: AppSettings, onChange: (AppSettings) ->
             }
             TextButton(enabled = saved != null, onClick = {
                 saved?.let { profile ->
-                    onChange(settings.copy(eqBands = profile.bands, normalizeVolume = profile.normalize))
+                    onChange(settings.copy(eqBands = profile.bands, normalizeVolume = profile.normalize, stereoWidth = profile.width, peakQ = profile.q))
                 }
             }) { Text("Применить профиль") }
         }

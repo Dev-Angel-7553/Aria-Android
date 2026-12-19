@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.muz.player.AudioEffects
+import kotlinx.coroutines.launch
 import ru.muz.settings.AppSettings
 
 internal data class EqPreset(val name: String, val bands: List<Int>)
@@ -49,6 +50,34 @@ private fun bandLabel(hz: Float): String = if (hz >= 1000f) "${(hz / 1000f).let 
 internal fun SoundControls(settings: AppSettings, onChange: (AppSettings) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
         SoundMeter()
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val latest = androidx.compose.runtime.rememberUpdatedState(settings)
+        val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.GetContent()
+        ) { uri ->
+            if (uri != null) scope.launch {
+                val gains = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { input ->
+                            val buffer = CharArray(65537)
+                            var size = 0
+                            while (size < buffer.size) {
+                                val n = input.read(buffer, size, buffer.size - size)
+                                if (n <= 0) break
+                                size += n
+                            }
+                            if (size == buffer.size) null else ru.muz.player.graphicEqBands(String(buffer, 0, size))
+                        }
+                    }.getOrNull()
+                }
+                if (gains != null) onChange(latest.value.copy(eqBands = gains, peakQ = 10))
+                else android.widget.Toast.makeText(context, "Нужен файл GraphicEQ до 64 КБ", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        androidx.compose.material3.TextButton(onClick = { picker.launch("text/*") }, modifier = Modifier.padding(horizontal = 10.dp)) {
+            Text("Импорт AutoEQ · адаптация под 5 полос")
+        }
         Text("Эквалайзер", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(EQ_PRESETS) { preset ->
