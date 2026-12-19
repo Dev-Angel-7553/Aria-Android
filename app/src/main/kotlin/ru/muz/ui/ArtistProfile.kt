@@ -27,6 +27,7 @@ internal class ArtistVisit(val artist: Artist) {
     var page by mutableStateOf<ArtistPage?>(null)
     var album by mutableStateOf<Album?>(null)
     val scroll = LazyListState()
+    var discography by mutableStateOf(false)
     var expanded by mutableStateOf(false)
 }
 
@@ -94,11 +95,39 @@ internal fun ArtistProfile(
                             Text("Волна")
                         }
                     }
+                    if (album == null && !page?.releases.isNullOrEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            androidx.compose.material3.FilterChip(selected = !visit.discography,
+                                onClick = { visit.discography = false }, label = { Text("Обзор") })
+                            androidx.compose.material3.FilterChip(selected = visit.discography,
+                                onClick = { visit.discography = true }, label = { Text("Дискография") })
+                        }
+                    }
                     if (loading) MuzWavyProgress(Modifier.fillMaxWidth().padding(top = 12.dp))
                     if (failed) TextButton(onClick = { retry++ }) { Text("Не удалось загрузить. Повторить") }
                 }
             }
-            if (tracks.isNotEmpty()) {
+            if (album == null && visit.discography && page != null) {
+                val releases = page.releases.sortedByDescending { it.year }
+                items(releases, key = { "release:${it.id}" }) { release ->
+                    Row(Modifier.fillMaxWidth().clickable { visit.album = release }
+                        .padding(horizontal = 20.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Artwork(release.coverUrl, Modifier.size(66.dp), if (glass) 16.dp else 8.dp)
+                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                            Text(release.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                            val type = when (release.type.lowercase()) {
+                                "single" -> "Сингл"
+                                "ep" -> "EP"
+                                "compilation" -> "Сборник"
+                                else -> "Альбом"
+                            }
+                            Text(listOfNotNull(type, release.year?.toString(),
+                                release.trackCount.takeIf { it > 0 }?.let { ru.muz.text.tracksLabel(it) }).joinToString(" · "), color = SoftText)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, null, tint = SoftText)
+                    }
+                }
+            } else if (tracks.isNotEmpty()) {
                 item { ProfileHeading(if (album == null) "Популярные треки" else "Треки") }
                 val shown = if (album == null && !visit.expanded) tracks.take(5) else tracks
                 itemsIndexed(shown, key = { _, t -> "song:${t.id}" }) { index, track ->
@@ -106,11 +135,11 @@ internal fun ArtistProfile(
                 }
                 if (album == null && tracks.size > 5) item {
                     TextButton({ visit.expanded = !visit.expanded }, Modifier.padding(horizontal = 12.dp)) {
-                        Text(if (visit.expanded) "Свернуть" else "Все треки")
+                        Text(if (visit.expanded) "Свернуть" else "Ещё треки")
                     }
                 }
             } else if (!loading && !failed) item { ProfileHeading("Нет доступных треков") }
-            if (page != null && album == null) {
+            if (page != null && album == null && !visit.discography) {
                 val groups = page.releases.partition { it.type.equals("single", true) || it.type.equals("ep", true) }
                 releaseShelf("Альбомы", groups.second) { visit.album = it }
                 releaseShelf("Синглы и EP", groups.first) { visit.album = it }
