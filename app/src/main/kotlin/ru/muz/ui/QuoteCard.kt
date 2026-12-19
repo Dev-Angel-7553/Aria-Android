@@ -140,15 +140,22 @@ internal enum class QuoteMotion(val title: String, val icon: ImageVector) {
     HIGHLIGHT("Подсветка строк", Icons.Rounded.Lyrics),
     REVEAL("Появление строк", Icons.Rounded.AutoAwesome),
     WORDS("По словам", Icons.Rounded.TextFields),
+    GLITCH("Глитч", Icons.Rounded.AutoAwesome),
     STATIC("Без анимации", Icons.Rounded.Image),
 }
 
-internal data class LineFrame(val alpha: List<Float>, val fill: List<Float>?, val word: Pair<Int, IntRange>? = null)
+internal data class LineFrame(val alpha: List<Float>, val fill: List<Float>?, val word: Pair<Int, IntRange>? = null, val glitch: Int = 0)
 
 private fun quantize(value: Float, steps: Int = 32): Float = (value.coerceIn(0f, 1f) * steps).roundToInt() / steps.toFloat()
 
 internal fun lineFrame(motion: QuoteMotion, lines: List<LyricLine>, lyricMs: Long): LineFrame? = when (motion) {
     QuoteMotion.STATIC -> null
+    QuoteMotion.GLITCH -> {
+        val active = lines.indexOfLast { it.startMs <= lyricMs }
+        val age = lines.getOrNull(active)?.let { lyricMs - it.startMs } ?: Long.MAX_VALUE
+        LineFrame(lines.indices.map { if (it == active) 1f else 0.38f }, null,
+            glitch = when { age < 100 -> 1; age < 200 -> -1; else -> 0 })
+    }
     QuoteMotion.WORDS -> {
         val index = lines.indexOfLast { it.startMs <= lyricMs }
         val line = lines.getOrNull(index)
@@ -170,6 +177,7 @@ internal enum class QuoteFormat(val title: String, val heightPx: Int) {
     STORY("Сторис", 1920),
     POST("Пост", 1350),
     SQUARE("Квадрат", 1080),
+    WIDE("16∶9", 608),
     ;
 
     val ratio: Float get() = CARD_WIDTH_PX.toFloat() / heightPx
@@ -233,6 +241,7 @@ private data class CardLook(
     val quoteMark: Boolean,
     val showTrack: Boolean,
     val showBrand: Boolean,
+    val font: androidx.compose.ui.text.font.FontFamily? = null,
 )
 
 @Composable
@@ -617,6 +626,24 @@ private fun FormatPicker(selected: QuoteFormat, onSelect: (QuoteFormat) -> Unit)
 
 @Composable
 private fun TextOptions(look: CardLook, onChange: (CardLook) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current = androidx.compose.runtime.rememberUpdatedState(look)
+    val chooseFont = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) scope.launch {
+            val face = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use {
+                        android.graphics.Typeface.Builder(it.fileDescriptor).build()
+                    }
+                }.getOrNull()
+            }
+            if (face != null) onChange(current.value.copy(font = androidx.compose.ui.text.font.FontFamily(face)))
+            else android.widget.Toast.makeText(context, "Не удалось открыть шрифт", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
     Column(Modifier.fillMaxSize().padding(top = 6.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Размер", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -643,6 +670,11 @@ private fun TextOptions(look: CardLook, onChange: (CardLook) -> Unit) {
             }
             item {
                 OptionChip("По центру", Icons.Rounded.FormatAlignCenter, look.centered) { onChange(look.copy(centered = true)) }
+            }
+            item {
+                OptionChip(if (look.font == null) "Шрифт TTF / OTF" else "Сбросить шрифт", Icons.Rounded.TextFields, look.font != null) {
+                    if (look.font == null) chooseFont.launch("*/*") else onChange(look.copy(font = null))
+                }
             }
             item { OptionChip("Жирный", Icons.Rounded.FormatBold, look.bold) { onChange(look.copy(bold = !look.bold)) } }
             item { OptionChip("Кавычки", Icons.Rounded.FormatQuote, look.quoteMark) { onChange(look.copy(quoteMark = !look.quoteMark)) } }
@@ -792,6 +824,7 @@ private fun MusicOptions(
             when {
                 output == QuoteOutput.IMAGE && hasLink -> "Ссылка на трек уйдёт вместе с картинкой, если приложение её принимает"
                 output == QuoteOutput.IMAGE -> "Выберите видео, чтобы к карточке приложился кусок песни"
+                synced && motion == QuoteMotion.GLITCH -> "Цветовой сдвиг в начале каждой строки"
                 synced && motion == QuoteMotion.WORDS -> "Слова приподнимаются и подсвечиваются в такт"
                 synced && motion == QuoteMotion.FILL -> "Звучит ${QuoteClip.label(clip.startMs)}–${QuoteClip.label(clip.endMs)}, строки заливаются по мере пения"
                 synced && motion == QuoteMotion.HIGHLIGHT -> "Звучит ${QuoteClip.label(clip.startMs)}–${QuoteClip.label(clip.endMs)}, строки подсвечиваются в такт"
@@ -948,7 +981,7 @@ private fun QuoteCardContent(
     val inkSoft = ink.copy(alpha = 0.7f)
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = maxWidth
+        val w = minOf(maxWidth, maxHeight * 1.12f)
         val h = maxHeight
         fun Dp.sp(): TextUnit = with(density) { this@sp.toSp() }
         QuoteBackground(style, coverUrl, coverColor, w)
@@ -1020,6 +1053,7 @@ private fun QuoteCardContent(
                 color = ink,
                 centered = look.centered,
                 bold = look.bold,
+                font = look.font,
                 modifier = Modifier.weight(1f).fillMaxWidth().padding(vertical = w * 0.03f),
             )
             if (look.showTrack || look.showBrand) {
@@ -1085,10 +1119,11 @@ private fun FittedQuote(
     color: Color,
     centered: Boolean,
     bold: Boolean,
+    font: androidx.compose.ui.text.font.FontFamily?,
     modifier: Modifier,
 ) {
     val measurer = rememberTextMeasurer()
-    val base = LocalTextStyle.current
+    val base = LocalTextStyle.current.let { if (font == null) it else it.copy(fontFamily = font) }
     val align = if (centered) TextAlign.Center else TextAlign.Start
     val weight = if (bold) FontWeight.Bold else FontWeight.Medium
     val text = lines.joinToString("\n")
@@ -1143,6 +1178,16 @@ private fun FittedQuote(
         )
         var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
         Box(Modifier.fillMaxWidth()) {
+            val shift = frame?.glitch ?: 0
+            if (shift != 0) {
+                for (sign in listOf(-1, 1)) {
+                    androidx.compose.material3.Text(text, style = style, color = if (sign < 0) Color.Cyan else Color.Magenta,
+                        modifier = Modifier.fillMaxWidth().graphicsLayer {
+                            translationX = sign * shift * size.width * 0.012f
+                            alpha = 0.55f
+                        })
+                }
+            }
             androidx.compose.material3.Text(styled, style = style, onTextLayout = { layout = it }, modifier = Modifier.fillMaxWidth())
             if (fill != null) {
                 androidx.compose.material3.Text(
