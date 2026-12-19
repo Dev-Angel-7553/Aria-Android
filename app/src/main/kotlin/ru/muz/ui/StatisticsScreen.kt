@@ -141,6 +141,45 @@ internal fun StatisticsScreen(
         item { HeroCard(data) { share = true } }
         if (data.bars.any { it.listenedMs > 0 }) item { BarsCard(data) }
         item { StreakRow(data) }
+        if (source != null && period != StatsPeriod.WEEK) {
+            item {
+                val months = remember(stats, source, refresh) { source.calendar() }
+                if (months.isNotEmpty()) {
+                    Section("Итоги по месяцам")
+                    LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        itemsIndexed(months) { _, summary ->
+                            Column(Modifier.width(272.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh,
+                                RoundedCornerShape(22.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val month = summary.month
+                                Text(month.format(java.time.format.DateTimeFormatter.ofPattern("LLLL yyyy", java.util.Locale.getDefault()))
+                                    .replaceFirstChar { it.titlecase() }, style = MaterialTheme.typography.titleMedium)
+                                Text(formatListening(summary.daily.sum()), style = MaterialTheme.typography.headlineSmall)
+                                val peak = summary.daily.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+                                val offset = month.atDay(1).dayOfWeek.value - 1
+                                repeat((offset + summary.daily.size + 6) / 7) { week ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        repeat(7) { day ->
+                                            val ms = summary.daily.getOrNull(week * 7 + day - offset)
+                                            val opacity = when (ms) {
+                                                null -> 0f
+                                                0L -> 0.07f
+                                                else -> 0.22f + 0.78f * (ms.toFloat() / peak)
+                                            }
+                                            Box(Modifier.weight(1f).height(12.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = opacity), RoundedCornerShape(4.dp)))
+                                        }
+                                    }
+                                }
+                                summary.artist?.let { Text("Артист месяца · $it") }
+                                summary.track?.let { track ->
+                                    Text("▶  ${track.title} · ${formatListening(track.listenedMs)}", color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.fillMaxWidth().clickable { onPlayTracks(listOf(track), 0) }.padding(vertical = 10.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (data.topArtists.isNotEmpty()) {
             item { Section("Исполнители") }
             item {

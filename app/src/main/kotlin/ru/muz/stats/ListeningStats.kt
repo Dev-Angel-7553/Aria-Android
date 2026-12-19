@@ -59,6 +59,8 @@ internal object SystemStatsClock : StatsClock {
 
 private class TrackAcc(var title: String, var artist: String, var ms: Long, var starts: Int, var cover: String? = null)
 
+data class ListeningMonth(val month: java.time.YearMonth, val daily: List<Long>, val artist: String?, val track: TrackStat?)
+
 enum class StatsPeriod(val days: Int) { WEEK(7), MONTH(30), YEAR(365), ALL(0) }
 
 data class StatsBar(val label: String, val listenedMs: Long, val current: Boolean = false)
@@ -218,6 +220,28 @@ class ListeningStats(
             recentDays = recentDays(today, RECENT_DAYS),
             hourHistogram = hours.toList(),
         )
+    }
+
+    @Synchronized
+    fun calendar(): List<ListeningMonth> {
+        load()
+        val current = java.time.YearMonth.from(LocalDate.ofEpochDay(clock.epochDay()))
+        return (0L..11L).mapNotNull { offset ->
+            val month = current.minusMonths(offset)
+            val start = month.atDay(1).toEpochDay()
+            val range = start until start + month.lengthOfMonth()
+            val daily = range.map { days[it]?.get(0) ?: 0L }
+            if (daily.none { it > 0 }) return@mapNotNull null
+            fun leader(history: Map<Long, Map<String, Long>>): Map.Entry<String, Long>? {
+                val totals = mutableMapOf<String, Long>()
+                for (day in range) history[day]?.forEach { (key, ms) -> totals.merge(key, ms, Long::plus) }
+                return totals.maxByOrNull { it.value }
+            }
+            val top = leader(dayTracks)?.let { (id, ms) ->
+                tracks[id]?.let { TrackStat(id, it.title, it.artist, ms, 0, it.cover) }
+            }
+            ListeningMonth(month, daily, leader(dayArtists)?.key, top)
+        }
     }
 
     @Synchronized
