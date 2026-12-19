@@ -63,9 +63,24 @@ internal fun Modifier.playerArtworkTransition(mediaId: String, coverUrl: String?
 
 @Composable
 internal fun PlayerPage(lyrics: Boolean, modifier: Modifier, content: @Composable (Boolean) -> Unit) {
-    val duration = playerTransitionDuration(210)
+    val style = LocalAppStyle.current
+    val duration = playerTransitionDuration(when (style) {
+        ru.muz.settings.AppStyle.GLASS -> 320
+        ru.muz.settings.AppStyle.MATERIAL_YOU -> 260
+        ru.muz.settings.AppStyle.MINIMAL -> 125
+        else -> 210
+    })
     AnimatedContent(lyrics, modifier, transitionSpec = {
         val exit = duration / 3
-        (fadeIn(tween(duration - exit, delayMillis = exit)) togetherWith fadeOut(tween(exit))).using(null)
+        val enter = fadeIn(tween(duration - exit, delayMillis = exit))
+        val incoming = when (style) {
+            ru.muz.settings.AppStyle.GLASS -> enter + androidx.compose.animation.scaleIn(
+                tween(duration - exit, delayMillis = exit, easing = EmphasizedEasing),
+                initialScale = if (targetState) 0.94f else 1.05f)
+            ru.muz.settings.AppStyle.MATERIAL_YOU -> enter + androidx.compose.animation.slideInVertically(
+                tween(duration - exit, delayMillis = exit, easing = EmphasizedEasing)) { if (targetState) it / 10 else -it / 10 }
+            else -> enter
+        }
+        (incoming togetherWith fadeOut(tween(exit))).using(null)
     }, label = "cover-lyrics") { content(it) }
 }

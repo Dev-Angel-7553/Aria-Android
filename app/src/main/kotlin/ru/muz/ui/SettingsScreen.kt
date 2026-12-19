@@ -470,8 +470,13 @@ private fun LazyListScope.playerSettings(settings: AppSettings, onChange: (AppSe
         SettingsCard("Конструктор плеера", introducedIn = 52) {
             var playing by remember { mutableStateOf(false) }
             var preview by remember { mutableStateOf(42000L) }
-            val demo = PlayerState(mediaId = "preview", durationMs = 180000L, positionMs = preview, playWhenReady = playing)
+            val demo = PlayerState(mediaId = "preview", durationMs = 180000L, positionMs = preview, playWhenReady = playing, isPlaying = playing)
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                if (settings.deck == ru.muz.settings.Deck.VINYL || settings.deck == ru.muz.settings.Deck.TAPE) {
+                    Box(Modifier.align(Alignment.CenterHorizontally).size(146.dp)) {
+                        RecordDeck(settings.deck, demo, null)
+                    }
+                }
                 TransportLayout(
                     { PlaybackTimeline(demo, { preview = it }) },
                     { PlayerTransport(demo, { playing = !playing }, { preview = 0L }, { preview = 150000L }, {}, {}) },

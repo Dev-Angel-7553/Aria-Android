@@ -1413,6 +1413,7 @@ fun MusicApp(
                         else -> "main"
                     }
                     androidx.compose.runtime.SideEffect {
+                        navMemory.artist = artistVisits.lastOrNull()
                         selectedPlaylist?.let { current ->
                             navMemory.playlist = current
                             navMemory.title = selectedCollectionTitle
@@ -1568,7 +1569,7 @@ fun MusicApp(
                     )
 
                     key == "artist" -> {
-                        val visit = artistVisits.lastOrNull()
+                        val visit = artistVisits.lastOrNull() ?: remember { navMemory.artist }
                         val client = api
                         if (visit != null && client != null) androidx.compose.runtime.key(visit) {
                             ArtistProfile(visit, client, liked, settings.hideExplicit, ::closeArtist,
@@ -1894,6 +1895,7 @@ fun MusicApp(
 }
 
 private class NavMemory {
+    var artist: ArtistVisit? = null
     var playlist: YandexClient.Playlist? = null
     var title: String? = null
     var tracks: List<YandexClient.Track> = emptyList()
