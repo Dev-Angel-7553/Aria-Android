@@ -9,6 +9,7 @@ import java.nio.ByteBuffer
 import kotlin.math.sqrt
 
 object AudioPulse {
+    @Volatile internal var reading: SoundReading? = null
     @Volatile var level: Float = 0f
         private set
     @Volatile var beats: Long = 0L
@@ -37,12 +38,17 @@ object AudioPulse {
 
 @UnstableApi
 internal class PulseProcessor : BaseAudioProcessor() {
+    private var analysis = AudioAnalysis(44100)
+    private var rate = 44100
+    private var channels = 2
     private var encoding = C.ENCODING_INVALID
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT && inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT) {
             return AudioProcessor.AudioFormat.NOT_SET
         }
+        rate = inputAudioFormat.sampleRate
+        channels = inputAudioFormat.channelCount
         encoding = inputAudioFormat.encoding
         return inputAudioFormat
     }
@@ -50,6 +56,14 @@ internal class PulseProcessor : BaseAudioProcessor() {
     override fun queueInput(inputBuffer: ByteBuffer) {
         val size = inputBuffer.remaining()
         if (size == 0) return
+        val floating = encoding == C.ENCODING_PCM_FLOAT
+        val stride = (if (floating) 4 else 2) * channels
+        var pos = inputBuffer.position()
+        while (pos + stride <= inputBuffer.limit()) {
+            analysis.sample(if (floating) inputBuffer.getFloat(pos).toDouble() else inputBuffer.getShort(pos) / 32768.0)
+            pos += stride
+        }
+        AudioPulse.reading = analysis.reading
         AudioPulse.push(measure(inputBuffer))
         val output = replaceOutputBuffer(size)
         output.put(inputBuffer)
@@ -57,6 +71,8 @@ internal class PulseProcessor : BaseAudioProcessor() {
     }
 
     override fun onFlush() {
+        analysis = AudioAnalysis(rate)
+        AudioPulse.reading = null
         AudioPulse.reset()
     }
 

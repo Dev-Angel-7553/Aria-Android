@@ -48,6 +48,7 @@ private fun bandLabel(hz: Float): String = if (hz >= 1000f) "${(hz / 1000f).let 
 @Composable
 internal fun SoundControls(settings: AppSettings, onChange: (AppSettings) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
+        SoundMeter()
         Text("Эквалайзер", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(EQ_PRESETS) { preset ->
@@ -119,6 +120,30 @@ internal fun SoundSheet(settings: AppSettings, onChange: (AppSettings) -> Unit, 
             Spacer(Modifier.height(12.dp))
             SoundControls(settings, onChange)
             Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun SoundMeter() {
+    val reading = androidx.compose.runtime.produceState<ru.muz.player.SoundReading?>(null) {
+        while (true) {
+            value = ru.muz.player.AudioPulse.reading.takeIf {
+                android.os.SystemClock.elapsedRealtime() - ru.muz.player.AudioPulse.updatedAt < 1500
+            }
+            kotlinx.coroutines.delay(240)
+        }
+    }.value ?: return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text("Оценка · ${reading.bpm.takeIf { it > 0 } ?: "—"} BPM · ${reading.label}", color = SoftText)
+        val color = MaterialTheme.colorScheme.primary
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(38.dp)) {
+            val width = size.width / 12
+            reading.spectrum.forEachIndexed { index, level ->
+                val height = size.height * level
+                drawRect(color, androidx.compose.ui.geometry.Offset(index * width, size.height - height),
+                    androidx.compose.ui.geometry.Size(width * 0.78f, height))
+            }
         }
     }
 }
