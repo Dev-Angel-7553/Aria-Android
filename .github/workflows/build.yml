@@ -40,6 +40,10 @@ jobs:
           ARIA_KEY_PASSWORD: ${{ secrets.ARIA_KEY_PASSWORD }}
         run: |
           set -o pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && ( "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF" == refs/heads/work/optional-analytics ) ]]; then
+            test -s "$ARIA_KEYSTORE" || { echo "::error::Missing release keystore"; exit 1; }
+            test -n "$APTABASE_KEY" || { echo "::error::Missing analytics configuration"; exit 1; }
+          fi
           ./gradlew --no-daemon testDebugUnitTest assembleRelease 2>&1 | tee build.log
 
       - name: Report errors

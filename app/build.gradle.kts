@@ -20,8 +20,8 @@ android {
         buildConfigField("String", "APTABASE_KEY", "\"$analyticsKey\"")
         minSdk = 26
         targetSdk = 35
-        versionCode = 54
-        versionName = "0.54"
+        versionCode = 55
+        versionName = "0.55"
         resourceConfigurations += listOf("ru", "en", "kk")
     }
 
