@@ -69,7 +69,16 @@ Android may ask to scan the app with Play Protect the first time, because it doe
 
 You need a Yandex Music OAuth token to sign in. How to get it is explained right on the login screen: open the Yandex page, sign in, copy the address and paste it into the app. The token is stored only on the phone, in encrypted storage, and is sent only to Yandex. There is no token in the repository or in the APK.
 
+## Usage analytics
+
+Builds with Aptabase ask for consent before sending anything. Change your choice under Settings → About → Privacy. Private mode pauses analytics. Consent is excluded from settings exports.
+
+Aptabase (Germany) receives the device manufacturer and model, Android and app versions, language, theme and style. Player, lyrics and settings opens are counted once per session. A random in-memory session ID rotates after 30 minutes of inactivity. The service sees the connection IP. No account data, tracks, search terms or persistent device IDs are sent. Offline events are discarded.
+
 ## Build
+
+Optionally supply an EU `APTABASE_KEY` via the environment, local `local.properties` or a GitHub Actions secret. Without a key, analytics is hidden. The ingestion key is recoverable from the APK.
+
 
 You need JDK 17 and the Android SDK with platform 35.
 

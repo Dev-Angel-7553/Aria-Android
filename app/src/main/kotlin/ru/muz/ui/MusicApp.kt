@@ -1821,6 +1821,7 @@ fun MusicApp(
                     onClick = { if (account?.hasPlus == false) plusNotice = true },
                 )
             }
+            AnalyticsConsent(settings, api != null && !plusNotice && !showSettings, showPlayer, showLyrics, showSettings)
             if (plusNotice) PlusNoticeDialog(
                 onOpen = {
                     plusNotice = false

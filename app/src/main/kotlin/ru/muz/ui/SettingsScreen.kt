@@ -816,6 +816,14 @@ private fun LazyListScope.aboutSettings(
             SettingsActionRow(Icons.Rounded.Sync, if (updateChecking) "Проверяем…" else "Проверить сейчас", null, !updateChecking, onClick = onCheckUpdates)
         }
     }
+    if (ru.muz.BuildConfig.APTABASE_KEY.isNotEmpty()) item(key = "analytics") {
+        val analytics = rememberAnalytics()
+        SettingsCard("Конфиденциальность") {
+            SettingSwitch("Статистика использования", analyticsExplanation, analytics.allowed == true) {
+                analytics.choose(it)
+            }
+        }
+    }
     item(key = "source") {
         val context = androidx.compose.ui.platform.LocalContext.current
         SettingsCard {
@@ -1060,7 +1068,7 @@ private fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
 
 private class SettingsEntry(val title: String, val page: SettingsPage, val keywords: String = "")
 
-private val SETTINGS_INDEX = listOf(
+private val SETTINGS_INDEX = listOfNotNull(
     SettingsEntry("Скробблинг", SettingsPage.SCROBBLING, "last.fm lastfm listenbrainz подключения scrobble аккаунты"),
     SettingsEntry("Стиль", SettingsPage.APPEARANCE, "классика material you стекло минимал glass"),
     SettingsEntry("Тема", SettingsPage.APPEARANCE, "тёмная светлая amoled чёрная системная"),
@@ -1079,6 +1087,7 @@ private val SETTINGS_INDEX = listOf(
     SettingsEntry("Плавный переход", SettingsPage.PLAYBACK, "кроссфейд crossfade затухание"),
     SettingsEntry("Экономия трафика", SettingsPage.PLAYBACK, "качество битрейт мобильный интернет"),
     SettingsEntry("Выравнивать громкость", SettingsPage.PLAYBACK, "нормализация"),
+    if (ru.muz.BuildConfig.APTABASE_KEY.isBlank()) null else SettingsEntry("Статистика использования", SettingsPage.ABOUT, "конфиденциальность аналитика aptabase"),
     SettingsEntry("Приватный режим", SettingsPage.PLAYBACK, "рекомендации откровенные"),
     SettingsEntry("Кэш и офлайн", SettingsPage.PLAYBACK, "память очистить размер кэша"),
     SettingsEntry("Конструктор плеера", SettingsPage.PLAYER, "кнопки размер отступ управление ползунок"),
