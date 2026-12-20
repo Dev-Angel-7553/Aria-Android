@@ -34,6 +34,7 @@ jobs:
 
       - name: Tests and APK
         env:
+          APTABASE_KEY: ${{ github.event_name != 'pull_request' && secrets.APTABASE_KEY || '' }}
           ARIA_KEYSTORE_PASSWORD: ${{ secrets.ARIA_KEYSTORE_PASSWORD }}
           ARIA_KEY_ALIAS: ${{ secrets.ARIA_KEY_ALIAS }}
           ARIA_KEY_PASSWORD: ${{ secrets.ARIA_KEY_PASSWORD }}

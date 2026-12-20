@@ -5,12 +5,19 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val analyticsKey = providers.environmentVariable("APTABASE_KEY")
+    .orElse(providers.fileContents(rootProject.layout.projectDirectory.file("local.properties")).asText.map { text ->
+        text.lineSequence().firstOrNull { it.startsWith("APTABASE_KEY=") }?.substringAfter("=") ?: ""
+    }).orElse("").get().trim()
+require(analyticsKey.isEmpty() || analyticsKey.matches(Regex("A-EU-[0-9]+"))) { "Invalid EU analytics key" }
+
 android {
     namespace = "ru.muz"
     compileSdk = 35
 
     defaultConfig {
         applicationId = "ru.muz"
+        buildConfigField("String", "APTABASE_KEY", "\"$analyticsKey\"")
         minSdk = 26
         targetSdk = 35
         versionCode = 54

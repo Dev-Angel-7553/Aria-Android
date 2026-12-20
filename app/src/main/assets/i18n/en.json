@@ -1,8 +1,14 @@
 {
- "version": 15,
+ "version": 16,
  "code": "en",
  "name": "English",
  "strings": {
+  "Конфиденциальность": "Privacy",
+  "Статистика использования": "Usage analytics",
+  "Делиться статистикой использования?": "Share usage statistics?",
+  "Разрешить": "Allow",
+  "Отказаться": "Decline",
+  "Aptabase (Германия) получает модель и производителя телефона, версии Android и Aria, язык, тему, стиль, запуски и открытия плеера, текста и настроек. Сервис видит IP при подключении. Без аккаунта, истории музыки и постоянного ID. Приватный режим приостанавливает отправку. Выбор можно изменить в разделе «О приложении».": "Aptabase (Germany) receives your phone model and manufacturer, Android and Aria versions, language, theme, style, sessions and opens of the player, lyrics and settings. The service sees your IP on connection. No account data, listening history or persistent ID. Private mode pauses sending. Change your choice in About.",
   "Входим в аккаунт…": "Signing in…",
   "Выходим из аккаунта…": "Signing out…",
   "Вы вышли. Данные аккаунта удалены с этого телефона": "Signed out. Account data was removed from this phone",
